@@ -1,226 +1,274 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { PostDto } from '@minimishki/shared';
+import {
+  isPhoneEvent,
+  isVkAnnouncement,
+  registrationPhone,
+  type PostDto,
+} from '@minimishki/shared';
+
+import { EventLeadForm } from '@/features/submit-lead';
 
 import { getPostBySlug } from '@/entities/post/index.server';
 
 import { ApiError } from '@/shared/api/index.server';
-import { Button } from '@/shared/ui';
+import { ContentImage, Button } from '@/shared/ui';
 
 type PostDetailPageProps = { slug: string };
+type Action = { href: string; label: string };
+type Registration = { primary?: Action; secondary?: Action; note?: string };
+
+const leadAction: Action = { href: '/#lead', label: 'Оставить заявку' };
+const focusRing =
+  'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current';
+const heroLink = `w-fit rounded-sm font-bold text-cream-50 underline underline-offset-4 ${focusRing}`;
+
+const dateFormat = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/Moscow',
+});
+const timeFormat = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Moscow',
+});
 
 export async function PostDetailPage({ slug }: PostDetailPageProps) {
-  const post = await loadPost(slug);
+  const { post, now } = await loadPost(slug);
+  const event = eventDate(post.eventStartsAt, post.eventEndsAt);
+  const published = parseDate(post.publishedAt);
+  const dateLabel = event ?? (published ? dateFormat.format(published) : null);
+  const { primary, secondary, note } = getRegistration(post);
+  const booking =
+    event && post.eventStartsAt && primary && isPhoneEvent(post, now)
+      ? {
+          postId: post.id,
+          title: post.title,
+          startsAt: post.eventStartsAt,
+          when: event,
+          phoneHref: primary.href,
+        }
+      : null;
+  const facts = [
+    { label: 'Возраст', value: post.ageLabel },
+    { label: 'Стоимость', value: post.priceLabel },
+  ].filter(({ value }) => value?.trim());
   const gallery = post.gallery ?? [];
+
   return (
     <main>
-      <section className="relative overflow-hidden bg-teal-700 px-5 pt-12 pb-18 text-cream-50 sm:px-8 sm:pt-18 sm:pb-24">
-        <div
-          aria-hidden="true"
-          className="absolute -top-16 -right-12 size-72 rounded-full bg-honey-400"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -bottom-28 -left-16 size-80 rounded-[44%] bg-coral-400"
-        />
-        <div className="relative mx-auto w-full max-w-7xl">
-          <Link
-            href="/news"
-            className="inline-flex text-sm font-extrabold text-honey-400 underline decoration-honey-400/50 underline-offset-4 hover:text-cream-50 focus-visible:ring-[3px] focus-visible:ring-honey-400/60 focus-visible:outline-none"
-          >
+      <section className="bg-teal-700 px-5 py-5 text-cream-50 sm:px-8 lg:py-8">
+        <div className="mx-auto max-w-7xl">
+          <Link href="/news" className={`inline-flex text-sm ${heroLink}`}>
             ← Все новости
           </Link>
-          <div className="mt-10 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16">
-            <div>
-              <p className="text-sm font-black tracking-[0.14em] text-honey-400 uppercase">
-                {formatDate(post.publishedAt)}
-              </p>
-              <h1 className="mt-4 max-w-3xl text-5xl font-black tracking-[-0.055em] sm:text-6xl lg:text-7xl">
+          <div
+            className={`mt-4 grid items-center gap-5 lg:gap-12 ${post.coverUrl === null ? '' : 'lg:grid-cols-[1.1fr_0.9fr]'}`}
+          >
+            <div className="min-w-0 space-y-3">
+              {dateLabel && (
+                <p className="text-sm font-bold text-honey-400">
+                  {event ? 'Когда' : 'Опубликовано'} · {dateLabel}
+                </p>
+              )}
+              <h1 className="max-w-3xl text-3xl leading-tight font-black tracking-tight wrap-break-word sm:text-4xl lg:text-5xl">
                 {post.title}
               </h1>
-              {post.excerpt !== null ? (
-                <p className="mt-6 max-w-2xl text-lg leading-8 text-cream-100 sm:text-xl">
+              {facts.length > 0 && (
+                <dl className="flex flex-wrap gap-x-6 gap-y-2">
+                  {facts.map(({ label, value }) => (
+                    <div key={label} className="max-w-full">
+                      <dt className="text-sm text-cream-100">{label}</dt>
+                      <dd className="font-extrabold wrap-break-word">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {note && <p className="text-sm text-cream-100">Запись · {note}</p>}
+              {booking ? (
+                <EventLeadForm key={`${post.id}:${booking.startsAt}`} {...booking}>
+                  {secondary && <ActionLink action={secondary} className={heroLink} />}
+                </EventLeadForm>
+              ) : (
+                primary && (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
+                    <ActionButton action={primary} />
+                    {secondary && <ActionLink action={secondary} className={heroLink} />}
+                  </div>
+                )
+              )}
+              {post.excerpt?.trim() && (
+                <p className="max-w-2xl leading-relaxed text-cream-100 sm:text-lg">
                   {post.excerpt}
                 </p>
-              ) : null}
+              )}
             </div>
             <HeroMedia post={post} />
           </div>
         </div>
       </section>
-      {hasDetails(post) ? (
-        <section className="border-b border-cream-200 bg-cream-100 px-5 py-8 sm:px-8">
-          <div className="mx-auto grid w-full max-w-7xl gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <EventDetails post={post} />
-          </div>
-        </section>
-      ) : null}
-      <section className="px-5 py-16 sm:px-8 sm:py-20">
+
+      <section className="px-5 py-8 sm:px-8 sm:py-12">
         <article
-          className="mx-auto max-w-3xl space-y-4 text-lg leading-8 text-teal-700 [&_a]:font-extrabold [&_a]:text-coral-400 [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-10 [&_h2]:text-3xl [&_h2]:font-black [&_h2]:tracking-tight [&_h3]:mt-7 [&_h3]:text-2xl [&_h3]:font-black [&_p]:max-w-3xl [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6"
+          className={[
+            'mx-auto max-w-3xl overflow-x-auto text-base leading-7 text-teal-700 sm:text-lg sm:leading-8',
+            '[&_h2]:mt-7 [&_h2]:mb-2 [&_h2]:text-2xl [&_h2]:leading-tight [&_h2]:font-black [&_p]:my-3',
+            '[&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-xl [&_h3]:leading-snug [&_h3]:font-bold',
+            '[&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6',
+            '[&_li+li]:mt-1 [&_li>p]:my-1 [&_table]:my-5 [&_table]:w-full [&_table]:border-collapse',
+            '[&_:is(td,th)]:border [&_td]:align-top [&_th]:bg-teal-50 [&_th]:text-start',
+            '[&_:is(td,th)]:border-teal-700/25 [&_:is(td,th)]:px-3 [&_:is(td,th)]:py-2',
+            '[&_a]:font-bold [&_a]:underline [&_a]:underline-offset-4 [&_a:focus-visible]:outline-2',
+            '[&_a:focus-visible]:outline-offset-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0',
+          ].join(' ')}
           dangerouslySetInnerHTML={{ __html: post.contentHtml }}
         />
       </section>
-      {gallery.length > 0 ? (
-        <section className="bg-teal-50 px-5 py-16 sm:px-8 sm:py-20">
-          <div className="mx-auto w-full max-w-7xl">
-            <p className="text-sm font-black tracking-[0.14em] text-coral-400 uppercase">
-              Фотографии события
-            </p>
-            <h2 className="mt-3 text-3xl font-black tracking-tight text-teal-700 sm:text-4xl">
-              Тёплые моменты вместе
-            </h2>
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+      {gallery.length > 0 && (
+        <section className="bg-teal-50 px-5 py-7 sm:px-8 sm:py-10">
+          <div className="mx-auto max-w-7xl">
+            <h2 className="text-2xl font-black tracking-tight text-teal-700">Фотографии</h2>
+            <div
+              className={`mt-4 grid gap-3 ${gallery.length === 1 ? 'max-w-64' : 'grid-cols-2 sm:gap-5 lg:grid-cols-3'}`}
+            >
               {gallery.map((item) => (
-                <figure
-                  key={item.id}
-                  className="overflow-hidden rounded-3xl bg-teal-700 shadow-soft"
-                >
+                <figure key={item.id} className="min-w-0 overflow-hidden rounded-xl bg-teal-700">
                   <div className="relative aspect-[4/3]">
-                    <Image
+                    <ContentImage
                       src={item.url}
                       alt={item.alt ?? item.caption ?? `Фотография к новости «${post.title}»`}
                       fill
                       sizes="(min-width: 1024px) 370px, 50vw"
-                      className="object-cover"
+                      className="object-contain"
                     />
                   </div>
-                  {item.caption !== null ? (
-                    <figcaption className="px-5 py-4 text-sm font-bold text-cream-50">
+                  {item.caption && (
+                    <figcaption className="px-3 py-2 text-sm leading-snug text-cream-50">
                       {item.caption}
                     </figcaption>
-                  ) : null}
+                  )}
                 </figure>
               ))}
             </div>
           </div>
         </section>
-      ) : null}
-      <section className="px-5 py-16 sm:px-8 sm:py-20">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 rounded-[2rem] bg-honey-100 p-7 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-          <div>
-            <p className="text-sm font-black tracking-[0.14em] text-coral-400 uppercase">
-              Хотите к нам?
-            </p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight text-teal-700">
-              Подскажем, что будет интересно ребёнку
-            </h2>
-          </div>
-          <Button asChild size="lg">
-            <Link href="/#lead">Оставить заявку</Link>
-          </Button>
+      )}
+
+      <footer className="px-5 py-8 sm:px-8">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-2xl bg-honey-100 p-5 text-teal-700">
+          <p className="text-xl font-black">{primary ? post.title : 'Хотите к нам?'}</p>
+          <ActionButton
+            action={
+              booking
+                ? { href: '#event-registration', label: 'К форме записи' }
+                : (primary ?? leadAction)
+            }
+          />
         </div>
-      </section>
+      </footer>
     </main>
   );
 }
 
 function HeroMedia({ post }: { post: PostDto }) {
   const coverUrl = post.coverUrl;
-
-  if (coverUrl === null) {
-    return (
-      <div className="relative flex aspect-[4/3] items-end overflow-hidden rounded-[2rem] border border-cream-50/20 bg-teal-600/80 p-7 shadow-lifted">
-        <div
-          aria-hidden="true"
-          className="absolute -top-14 -right-9 size-44 rounded-full bg-honey-400"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -bottom-16 -left-8 size-40 rounded-[44%] bg-coral-400"
-        />
-        <p className="relative max-w-55 text-2xl leading-8 font-black">
-          Важные новости «Минимишек»
-        </p>
-      </div>
-    );
-  }
+  if (coverUrl === null) return null;
 
   return (
-    <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] bg-teal-600 shadow-lifted">
-      <Image
+    <div className="relative h-[min(60vw,20rem)] w-full overflow-hidden rounded-2xl bg-cream-100/10 lg:h-[28rem]">
+      <ContentImage
         src={coverUrl}
         alt=""
         fill
-        priority
+        preload
         sizes="(min-width: 1024px) 42vw, 100vw"
-        className="object-cover"
+        className="object-contain"
       />
     </div>
   );
 }
-function EventDetails({ post }: { post: PostDto }) {
-  const details = [
-    { label: 'Когда', value: eventDate(post.eventStartsAt, post.eventEndsAt) },
-    { label: 'Возраст', value: post.ageLabel },
-    { label: 'Стоимость', value: post.priceLabel },
-    {
-      label: 'Запись',
-      value: post.registrationLabel ?? (post.registrationUrl !== null ? 'Открыть запись' : null),
-      href: post.registrationUrl,
-    },
-  ].filter(
-    (detail): detail is { label: string; value: string; href?: string | null } =>
-      detail.value !== null,
-  );
 
-  return details.map((detail) => (
-    <div key={detail.label}>
-      <p className="text-sm font-bold text-teal-700/70">{detail.label}</p>
-      {detail.href !== null && detail.href !== undefined ? (
-        <a
-          href={detail.href}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 inline-flex text-lg font-black text-teal-700 underline decoration-coral-400 decoration-2 underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-teal-600/45"
-        >
-          {detail.value}
-        </a>
-      ) : (
-        <p className="mt-1 text-lg font-black text-teal-700">{detail.value}</p>
-      )}
-    </div>
-  ));
-}
-function hasDetails(post: PostDto) {
-  return (
-    post.eventStartsAt !== null ||
-    post.ageLabel !== null ||
-    post.priceLabel !== null ||
-    post.registrationLabel !== null ||
-    post.registrationUrl !== null
+function ActionLink({ action, className }: { action: Action; className?: string }) {
+  return action.href.startsWith('/') ? (
+    <Link href={action.href} className={className}>
+      {action.label}
+    </Link>
+  ) : (
+    <a href={action.href} className={className}>
+      {action.label}
+    </a>
   );
 }
-async function loadPost(slug: string): Promise<PostDto> {
+
+function ActionButton({ action }: { action: Action }) {
+  return (
+    <Button
+      asChild
+      size="lg"
+      className="h-auto min-h-11 max-w-full py-2 text-center whitespace-normal"
+    >
+      <ActionLink action={action} className={focusRing} />
+    </Button>
+  );
+}
+
+function getRegistration(post: PostDto): Registration {
+  const label = post.registrationLabel?.trim();
+  const url = post.registrationUrl?.trim() ?? '';
+  const phone = registrationPhone(post);
+  const destination = registrationDestination(url);
+  if (phone)
+    return { primary: { href: phone, label: 'Позвонить и забронировать' }, secondary: destination };
+  if (destination) return { primary: { ...destination, label: label || destination.label } };
+  return { note: label };
+}
+
+function registrationDestination(href: string): Action | undefined {
+  if (/[\s\\]/u.test(href)) return;
+  if (href.startsWith('/') && !href.startsWith('//')) return { href, label: 'Подробнее о записи' };
+  if (/^mailto:[^@/?#]+@[^@/?#]+(?:\?[^#]*)?$/i.test(href))
+    return { href, label: 'Написать письмо' };
+  if (!/^https?:\/\//i.test(href)) return;
   try {
-    return await getPostBySlug(slug);
+    const url = new URL(href);
+    if (url.username || url.password) return;
+    return {
+      href: url.href,
+      label: isVkAnnouncement(url) ? 'Анонс во ВКонтакте' : 'Подробнее о записи',
+    };
+  } catch {
+    return;
+  }
+}
+
+function parseDate(value: string | null) {
+  if (!value?.trim()) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function eventDate(startValue: string | null, endValue: string | null) {
+  const start = parseDate(startValue);
+  if (!start) return null;
+  const firstDay = dateFormat.format(start);
+  const first = `${firstDay}, ${timeFormat.format(start)}`;
+  const end = parseDate(endValue);
+  if (!end || end <= start) return first;
+  const lastDay = dateFormat.format(end);
+  return firstDay === lastDay
+    ? `${first}–${timeFormat.format(end)}`
+    : `${first} — ${lastDay}, ${timeFormat.format(end)}`;
+}
+
+async function loadPost(slug: string): Promise<{ post: PostDto; now: number }> {
+  try {
+    const post = await getPostBySlug(slug);
+    return { post, now: Date.now() };
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 404) notFound();
     throw error;
   }
-}
-function formatDate(value: string | null) {
-  if (value === null) return 'Новости центра';
-  return new Intl.DateTimeFormat('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Europe/Moscow',
-  }).format(new Date(value));
-}
-function eventDate(startValue: string | null, endValue: string | null): string | null {
-  if (startValue === null) return null;
-  const date = new Intl.DateTimeFormat('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'Europe/Moscow',
-  });
-  const time = new Intl.DateTimeFormat('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Moscow',
-  });
-  const start = new Date(startValue);
-  return `${date.format(start)}, ${time.format(start)}${endValue === null ? '' : `–${time.format(new Date(endValue))}`}`;
 }

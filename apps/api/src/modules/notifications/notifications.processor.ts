@@ -168,7 +168,9 @@ export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
         Authorization: token,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ text: createStaffMessage(job) }),
+      body: JSON.stringify({
+        text: createMaxStaffMessage(job),
+      }),
       signal: AbortSignal.timeout(10_000),
     });
     this.lastMaxMessageSentAt = Date.now();
@@ -290,6 +292,26 @@ export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
     const state = exhausted ? 'окончательно не доставлено' : 'будет повторено';
     this.logger.error(`Уведомление ${claimedJob.id} ${state}: ${lastError}`);
   }
+}
+
+function createMaxStaffMessage(job: NotificationJobWithLead): string {
+  const isEvent = job.leadId.startsWith('event_');
+  if (isEvent && job.id === job.leadId) {
+    const title = job.lead.name
+      .replace(/^Запись на «([\s\S]*)»$/u, '$1')
+      .replace(/\s+/gu, ' ')
+      .trim();
+    return [
+      `Мероприятие: ${title}`,
+      `Телефон для связи: ${job.lead.phone}`,
+      `ID заявки: ${job.leadId}`,
+    ].join('\n');
+  }
+  return [
+    isEvent ? 'Новая запись на событие' : 'Новая заявка с сайта',
+    `ID заявки: ${job.leadId}`,
+    'Подробности в разделе заявок админки.',
+  ].join('\n');
 }
 
 function createStaffMessage(job: NotificationJobWithLead): string {

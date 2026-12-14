@@ -48,6 +48,7 @@ export type {
 } from './dto/service.dto';
 export type { TeacherDto } from './dto/teacher.dto';
 export type { PostDto } from './dto/post.dto';
+export { isPhoneEvent, isVkAnnouncement, registrationPhone } from './event-registration';
 export type { GalleryItemDto } from './dto/gallery.dto';
 export type { PartyCategoryDto, PartyItemDto } from './dto/party.dto';
 export type { AdminLeadDto, LeadDto, LeadStatusChangeDto } from './dto/lead.dto';
