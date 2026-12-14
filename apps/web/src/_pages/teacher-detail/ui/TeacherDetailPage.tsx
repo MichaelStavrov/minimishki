@@ -5,7 +5,7 @@ import type { TeacherDto } from '@minimishki/shared';
 import { LeadLink } from '@/features/submit-lead';
 
 import { ServiceCard } from '@/entities/service/index.server';
-import { getTeacherBySlug } from '@/entities/teacher/index.server';
+import { getTeacherBySlug, TeacherPortrait } from '@/entities/teacher/index.server';
 
 import { ApiError } from '@/shared/api/index.server';
 import { Button } from '@/shared/ui';
@@ -39,17 +39,11 @@ export async function TeacherDetailPage({ slug }: TeacherDetailPageProps) {
           </Link>
 
           <div className="mt-10 grid gap-10 lg:grid-cols-[0.78fr_1.22fr] lg:items-center lg:gap-16">
-            <div className="relative mx-auto flex aspect-square w-full max-w-sm items-center justify-center overflow-hidden rounded-[3rem] bg-teal-700 text-7xl font-black tracking-[-0.07em] text-cream-50 shadow-lifted">
-              <div
-                aria-hidden="true"
-                className="absolute -top-16 -right-10 size-48 rounded-full bg-honey-400"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute -bottom-20 -left-8 size-48 rounded-[44%] bg-coral-400"
-              />
-              <span className="relative">{getInitials(teacher.fullName)}</span>
-            </div>
+            <TeacherPortrait
+              teacher={teacher}
+              sizes="(min-width: 480px) 384px, 90vw"
+              className="mx-auto aspect-square w-full max-w-sm rounded-[3rem] text-7xl shadow-lifted"
+            />
 
             <div>
               <p className="text-sm font-black tracking-[0.14em] text-coral-400 uppercase">
@@ -152,12 +146,4 @@ async function loadTeacher(slug: string): Promise<TeacherDto> {
 
     throw error;
   }
-}
-
-function getInitials(fullName: string): string {
-  return fullName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('');
 }

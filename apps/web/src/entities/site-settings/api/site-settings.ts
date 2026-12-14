@@ -14,8 +14,8 @@ export function getSiteSettings(): Promise<SiteSettingsDto> {
   );
 }
 
-/** Сохраняет изменённые контакты и внешние юридические ссылки. */
-export function updateSiteSettings(values: SiteSettingsValues): Promise<SiteSettingsDto> {
+/** Сохраняет только изменённые поля настроек сайта. */
+export function updateSiteSettings(values: Partial<SiteSettingsValues>): Promise<SiteSettingsDto> {
   return required(
     adminApiRequest<SiteSettingsDto>('/site-settings', {
       method: 'PATCH',

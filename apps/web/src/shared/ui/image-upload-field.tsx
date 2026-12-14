@@ -10,71 +10,123 @@ type Props = {
   value: string;
   placeholder: string;
   onChange: (url: string) => void;
+  localOnly?: boolean;
+  selectedFile?: File | null;
   onFileChange?: (file: File | null) => void;
 };
 
 /** Универсальное поле для загрузки изображения с сохранением возможности указать внешний URL. */
-export function ImageUploadField({ label, value, placeholder, onChange, onFileChange }: Props) {
+export function ImageUploadField({
+  label,
+  value,
+  placeholder,
+  onChange,
+  onFileChange,
+  localOnly = false,
+  selectedFile,
+}: Props) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const [internalFile, setInternalFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
+  const file = selectedFile === undefined ? internalFile : selectedFile;
   useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
-  useEffect(() => {
-    if (!value) setPreviewUrl(null);
-  }, [value]);
-
-  function selectFile(file?: File) {
-    if (!file) return;
-
-    setPreviewUrl(URL.createObjectURL(file));
-    onFileChange?.(file);
+    if (file && previewUrl) return () => URL.revokeObjectURL(previewUrl);
+  }, [file, previewUrl]);
+  const preview = file
+    ? previewUrl
+    : localOnly && !/^\/uploads\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/i.test(value)
+      ? null
+      : value;
+  function selectFile(file: File | null) {
     if (input.current) input.current.value = '';
+    if (
+      file &&
+      (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) ||
+        !file.size ||
+        file.size > 10 * 1024 * 1024)
+    ) {
+      setError('Выберите непустое изображение JPEG, PNG или WebP до 10\u00a0МБ.');
+      return;
+    }
+    setPreviewUrl(file ? URL.createObjectURL(file) : null);
+    setError('');
+    if (selectedFile === undefined) setInternalFile(file);
+    onFileChange?.(file);
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 content-start gap-2">
       <label htmlFor={inputId} className="text-sm font-bold text-teal-700">
         {label}
       </label>
       <div className="flex flex-wrap gap-3">
         <Input
-          className="min-w-0 flex-1"
+          id={inputId}
+          name={inputId}
+          autoComplete="off"
+          spellCheck={false}
+          pattern={
+            localOnly && !file ? '/uploads/[a-zA-Z0-9_\\-]+[.](jpg|jpeg|png|webp)' : undefined
+          }
+          className="min-w-0 flex-1 basis-40"
           type="text"
           placeholder={placeholder}
           value={value}
           onChange={(event) => {
-            setPreviewUrl(null);
-            onFileChange?.(null);
+            selectFile(null);
             onChange(event.target.value);
           }}
         />
         <input
           ref={input}
-          id={inputId}
-          className="sr-only"
+          aria-label={label}
+          hidden
+          tabIndex={-1}
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => selectFile(event.target.files?.[0])}
+          onChange={(event) => {
+            const selected = event.target.files?.[0];
+            if (selected) selectFile(selected);
+          }}
         />
-        <Button type="button" variant="outline" onClick={() => input.current?.click()}>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={'Выбрать файл — ' + label}
+          onClick={() => input.current?.click()}
+        >
           Выбрать файл
         </Button>
       </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger-600">
+          {error}
+        </p>
+      )}
+      {file && (
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 truncate text-sm">{file.name}</span>
+          <Button type="button" variant="outline" onClick={() => selectFile(null)}>
+            Отменить выбор
+          </Button>
+        </div>
+      )}
       <p className="text-xs leading-5 text-muted-foreground">
-        JPEG, PNG или WebP, до 10 МБ. Файл загрузится при сохранении формы; можно вставить URL
-        вручную.
+        JPEG, PNG или WebP до 10&nbsp;МБ.{' '}
+        {localOnly ? 'Укажите путь /uploads/ или выберите файл.' : 'Можно указать URL.'}
       </p>
-      {previewUrl || value ? (
-        <img
-          className="max-h-56 rounded-xl border border-cream-200 object-contain"
-          src={previewUrl ?? value}
-          alt="Предпросмотр выбранного изображения"
-        />
+      {preview ? (
+        <picture>
+          <img
+            width={320}
+            height={224}
+            className="max-h-56 max-w-full rounded-xl border border-cream-200 object-contain"
+            src={preview}
+            alt={'Предпросмотр — ' + label}
+          />
+        </picture>
       ) : null}
     </div>
   );
