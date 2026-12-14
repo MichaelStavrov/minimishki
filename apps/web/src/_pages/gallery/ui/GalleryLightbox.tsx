@@ -1,9 +1,15 @@
 'use client';
 
-import Image from 'next/image';
 import type { GalleryItemDto } from '@minimishki/shared';
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui';
+import {
+  ContentImage,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/shared/ui';
 
 type GalleryLightboxProps = {
   item: GalleryItemDto;
@@ -21,7 +27,7 @@ export function GalleryLightbox({ item, index }: GalleryLightboxProps) {
           className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[1.75rem] bg-teal-100 text-left shadow-soft transition-transform duration-300 hover:shadow-lifted focus-visible:ring-[3px] focus-visible:ring-teal-600/45 focus-visible:outline-none motion-safe:hover:-translate-y-1"
           aria-label={`Открыть: ${description}`}
         >
-          <Image
+          <ContentImage
             src={item.url}
             alt={description}
             fill
@@ -36,7 +42,13 @@ export function GalleryLightbox({ item, index }: GalleryLightboxProps) {
       <DialogContent className="max-w-5xl gap-0 overscroll-contain bg-teal-700 p-0 sm:p-0 [&>button]:size-11 [&>button]:bg-cream-50 [&>button]:shadow-soft [&>button]:focus-visible:ring-4 [&>button]:focus-visible:ring-honey-400">
         <DialogTitle className="sr-only">{description}</DialogTitle>
         <div className="relative h-[min(78dvh,52rem)]">
-          <Image src={item.url} alt={description} fill sizes="90vw" className="object-contain" />
+          <ContentImage
+            src={item.url}
+            alt={description}
+            fill
+            sizes="90vw"
+            className="object-contain"
+          />
         </div>
         <DialogDescription
           className={

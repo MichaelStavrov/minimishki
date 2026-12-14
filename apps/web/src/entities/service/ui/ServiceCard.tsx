@@ -11,7 +11,7 @@ export function ServiceCard({ service }: ServiceCardProps) {
   return (
     <Card className="group relative flex min-h-full flex-col overflow-hidden border-0 bg-cream-50 shadow-soft transition-transform duration-300 hover:-translate-y-1 hover:shadow-lifted">
       {service.coverUrl ? (
-        <div className="relative">
+        <div className="relative aspect-[4/3] bg-teal-700">
           <CenterPhoto
             className="aspect-[4/3]"
             src={service.coverUrl}

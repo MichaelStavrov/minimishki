@@ -41,19 +41,16 @@ export function ImageUploadField({
       : value;
   function selectFile(file: File | null) {
     if (input.current) input.current.value = '';
-    if (
+    const invalid =
       file &&
       (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) ||
         !file.size ||
-        file.size > 10 * 1024 * 1024)
-    ) {
-      setError('Выберите непустое изображение JPEG, PNG или WebP до 10\u00a0МБ.');
-      return;
-    }
-    setPreviewUrl(file ? URL.createObjectURL(file) : null);
-    setError('');
-    if (selectedFile === undefined) setInternalFile(file);
-    onFileChange?.(file);
+        file.size > 10 * 1024 * 1024);
+    const next = invalid ? null : file;
+    setPreviewUrl(next ? URL.createObjectURL(next) : null);
+    setError(invalid ? 'Выберите непустое изображение JPEG, PNG или WebP до 10\u00a0МБ.' : '');
+    if (selectedFile === undefined) setInternalFile(next);
+    onFileChange?.(next);
   }
 
   return (

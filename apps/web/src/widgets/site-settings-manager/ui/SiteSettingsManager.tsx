@@ -70,6 +70,7 @@ export function SiteSettingsManager() {
         payload[key] = url;
       }
       const saved = await updateSiteSettings(payload);
+      await client.cancelQueries({ queryKey: ['site-settings'] });
       client.setQueryData(['site-settings'], saved);
       setFiles({});
       setChanges({});
@@ -242,7 +243,7 @@ export function SiteSettingsManager() {
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {savedAt ? `Сохранено ${formatDate(savedAt)}.` : 'Изменения сохраняются одной кнопкой.'}
           </p>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || !dirty}>
             {saving ? 'Сохраняем…' : 'Сохранить настройки'}
           </Button>
         </div>

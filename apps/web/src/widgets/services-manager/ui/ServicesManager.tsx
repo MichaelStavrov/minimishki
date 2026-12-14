@@ -49,8 +49,8 @@ import {
   type ScheduleValues,
   type ServiceValues,
 } from '@/entities/service';
-import { uploadImage } from '@/shared/api';
 
+import { uploadImage } from '@/shared/api';
 import {
   Button,
   Dialog,
@@ -802,7 +802,6 @@ function OfferEditor({
   const [values, setValues] = useState<OfferValues | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const item = offer?.offer;
   const v =
@@ -1032,7 +1031,7 @@ function OfferEditor({
             </label>
           </div>
           {error ? <p className="rounded-xl bg-danger-100 p-3 text-danger-600">{error}</p> : null}
-          <Button type="submit" disabled={saving || uploading}>
+          <Button type="submit" disabled={saving}>
             {saving ? 'Сохраняем…' : 'Сохранить'}
           </Button>
         </form>
