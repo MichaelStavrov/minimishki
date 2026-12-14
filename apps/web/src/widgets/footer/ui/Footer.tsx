@@ -3,6 +3,7 @@ import type { SiteSettingsDto } from '@minimishki/shared';
 
 import { getLines, getPhoneHref, getSocialLinks } from '@/entities/site-settings';
 
+import { getMaxPhoneNote } from '@/shared/config/contacts';
 import { publicNavigation } from '@/shared/config/navigation';
 import { BrandMark } from '@/shared/ui';
 
@@ -11,6 +12,7 @@ export function Footer({ settings }: { settings: SiteSettingsDto | null }) {
   const workingHours = getLines(settings?.workingHours ?? null);
   const socialLinks = settings ? getSocialLinks(settings) : [];
   const phoneHref = getPhoneHref(settings?.phone ?? null);
+  const maxNote = getMaxPhoneNote(phoneHref);
 
   return (
     <footer className="mt-auto border-t border-cream-200 bg-teal-700 text-cream-50">
@@ -37,6 +39,7 @@ export function Footer({ settings }: { settings: SiteSettingsDto | null }) {
               {settings.phone}
             </a>
           ) : null}
+          {maxNote && <p className="mt-2 text-sm leading-6 text-cream-100">{maxNote}</p>}
         </div>
 
         <div>

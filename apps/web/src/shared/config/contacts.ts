@@ -17,3 +17,9 @@ export const contacts = {
     },
   ],
 } as const;
+
+/** MAX подтверждён только для текущего номера центра. */
+export function getMaxPhoneNote(phoneHref: string | null) {
+  const number = phoneHref?.replace(/^tel:(?:\+7|7|8)(?=\d{10}$)/, 'tel:+7');
+  return number === contacts.phone.href ? 'На этот номер можно написать и в MAX.' : null;
+}
