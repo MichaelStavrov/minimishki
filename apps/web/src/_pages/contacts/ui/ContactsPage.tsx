@@ -2,7 +2,7 @@ import type { SiteSettingsDto } from '@minimishki/shared';
 
 import { getLines, getPhoneHref, getSocialLinks } from '@/entities/site-settings';
 
-import { contacts } from '@/shared/config/contacts';
+import { contacts, getMaxPhoneNote } from '@/shared/config/contacts';
 import { CenterPhoto, Button, Card, CardContent, CardHeader } from '@/shared/ui';
 
 export function ContactsPage({ settings }: { settings: SiteSettingsDto | null }) {
@@ -10,6 +10,7 @@ export function ContactsPage({ settings }: { settings: SiteSettingsDto | null })
   const workingHours = getLines(settings?.workingHours ?? null);
   const socialLinks = settings ? getSocialLinks(settings) : [];
   const phoneHref = getPhoneHref(settings?.phone ?? null);
+  const maxNote = getMaxPhoneNote(phoneHref);
 
   return (
     <main>
@@ -122,6 +123,7 @@ export function ContactsPage({ settings }: { settings: SiteSettingsDto | null })
                   {settings.phone}
                 </a>
               ) : null}
+              {maxNote && <p className="mt-2 text-sm leading-6 text-teal-700">{maxNote}</p>}
             </CardContent>
           </Card>
 
