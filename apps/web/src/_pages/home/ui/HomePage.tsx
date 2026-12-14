@@ -121,9 +121,9 @@ export async function HomePage() {
 
             <div className="absolute -bottom-7 -left-3 rounded-2xl bg-cream-50 px-5 py-4 shadow-lifted sm:-left-8">
               <p className="text-xs font-black tracking-[0.12em] text-coral-400 uppercase">
-                Рядом с родителями
+                Играем, дружим
               </p>
-              <p className="mt-1 text-sm font-bold text-teal-700">и в своём темпе</p>
+              <p className="mt-1 text-sm font-bold text-teal-700">и открываем новое</p>
             </div>
           </div>
         </div>
