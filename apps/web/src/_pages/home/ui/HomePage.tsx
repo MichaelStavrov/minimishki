@@ -3,8 +3,12 @@ import type { ServiceDto, TeacherDto } from '@minimishki/shared';
 
 import { LeadForm } from '@/features/submit-lead';
 
+import { getPublicSiteSettings } from '@/entities/site-settings/index.server';
+import { TeacherPortrait } from '@/entities/teacher/index.server';
+
 import { contacts } from '@/shared/config/contacts';
 import {
+  CenterPhoto,
   Button,
   Card,
   CardContent,
@@ -24,7 +28,11 @@ const promises = [
 ] as const;
 
 export async function HomePage() {
-  const [services, teachers] = await Promise.all([loadServices(), loadTeachers()]);
+  const [services, teachers, settings] = await Promise.all([
+    loadServices(),
+    loadTeachers(),
+    getPublicSiteSettings().catch(() => null),
+  ]);
 
   return (
     <main>
@@ -77,29 +85,39 @@ export async function HomePage() {
           </div>
 
           <div className="relative mx-auto w-full max-w-xl lg:max-w-none">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-[3rem] bg-teal-700 p-6 shadow-lifted sm:p-8">
-              <div
-                aria-hidden="true"
-                className="absolute -top-16 -right-14 size-64 rounded-full bg-honey-400"
+            {settings?.homePhotoUrl ? (
+              <CenterPhoto
+                src={settings.homePhotoUrl}
+                alt="Занятия в детском центре «Минимишки»"
+                sizes="(min-width: 1024px) 46vw, (min-width: 640px) 576px, 94vw"
+                className="aspect-[4/3] rounded-[2rem] shadow-lifted sm:rounded-[3rem]"
+                preload
               />
-              <div
-                aria-hidden="true"
-                className="absolute -bottom-20 -left-18 size-60 rounded-[44%] bg-coral-400"
-              />
+            ) : (
+              <div className="relative aspect-[4/5] overflow-hidden rounded-[3rem] bg-teal-700 p-6 shadow-lifted sm:p-8">
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-16 -right-14 size-64 rounded-full bg-honey-400"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute -bottom-20 -left-18 size-60 rounded-[44%] bg-coral-400"
+                />
 
-              <div className="relative flex h-full flex-col justify-between rounded-[2rem] border border-cream-50/30 bg-teal-600/80 p-6 text-cream-50 backdrop-blur-sm sm:p-8">
-                <p className="max-w-55 text-lg leading-6 font-black">
-                  Не просто занятия. Свой маленький мир.
-                </p>
-
-                <div className="self-end rounded-2xl bg-cream-50 p-5 text-ink shadow-soft">
-                  <p className="text-sm font-extrabold text-teal-700">Сегодня можно</p>
-                  <p className="mt-1 text-2xl font-black tracking-tight">
-                    играть, дружить, творить
+                <div className="relative flex h-full flex-col justify-between rounded-[2rem] border border-cream-50/30 bg-teal-600/80 p-6 text-cream-50 backdrop-blur-sm sm:p-8">
+                  <p className="max-w-55 text-lg leading-6 font-black">
+                    Не просто занятия. Свой маленький мир.
                   </p>
+
+                  <div className="self-end rounded-2xl bg-cream-50 p-5 text-ink shadow-soft">
+                    <p className="text-sm font-extrabold text-teal-700">Сегодня можно</p>
+                    <p className="mt-1 text-2xl font-black tracking-tight">
+                      играть, дружить, творить
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="absolute -bottom-7 -left-3 rounded-2xl bg-cream-50 px-5 py-4 shadow-lifted sm:-left-8">
               <p className="text-xs font-black tracking-[0.12em] text-coral-400 uppercase">
@@ -136,6 +154,13 @@ export async function HomePage() {
             <div className="mt-10 grid gap-5 md:grid-cols-3">
               {services.map((service) => (
                 <Card key={service.id} className="flex min-h-full flex-col border-0">
+                  {service.coverUrl && (
+                    <CenterPhoto
+                      src={service.coverUrl}
+                      sizes="(min-width:768px) 33vw, 95vw"
+                      className="mx-5 aspect-[4/3] rounded-2xl"
+                    />
+                  )}
                   <CardHeader>
                     <p className="text-sm font-black tracking-[0.12em] text-coral-400 uppercase">
                       {formatAge(service)}
@@ -197,12 +222,11 @@ export async function HomePage() {
                   className="flex min-h-full flex-col border-0 bg-cream-100 shadow-none"
                 >
                   <CardHeader className="flex-row items-center gap-5">
-                    <div
-                      aria-hidden="true"
-                      className="flex size-16 shrink-0 items-center justify-center rounded-[1.4rem] bg-teal-700 text-xl font-black text-cream-50 shadow-soft"
-                    >
-                      {getInitials(teacher.fullName)}
-                    </div>
+                    <TeacherPortrait
+                      teacher={teacher}
+                      sizes="64px"
+                      className="size-16 rounded-[1.4rem] text-xl shadow-soft"
+                    />
 
                     <div>
                       <CardTitle>{teacher.fullName}</CardTitle>
@@ -382,12 +406,4 @@ function formatAgeValue(months: number): string {
   }
 
   return `${years} лет`;
-}
-
-function getInitials(fullName: string): string {
-  return fullName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('');
 }

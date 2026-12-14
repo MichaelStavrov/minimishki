@@ -1,10 +1,10 @@
-import type { PartyCategoryDto, PartyItemDto } from '@minimishki/shared';
+import type { PartyCategoryDto, PartyItemDto, SiteSettingsDto } from '@minimishki/shared';
 
 import { getLines, getPhoneHref } from '@/entities/site-settings';
 import { getPublicSiteSettings } from '@/entities/site-settings/index.server';
 
 import { contacts } from '@/shared/config/contacts';
-import { Button } from '@/shared/ui';
+import { Button, CenterPhoto } from '@/shared/ui';
 
 import { getPartyCategories } from '../api/get-party-categories';
 import { normalizeAgeLabel, partyLeadId } from '../model/catalog';
@@ -169,7 +169,7 @@ export async function PartiesPage() {
               </nav>
               <div className="mt-8 space-y-10 sm:space-y-14">
                 {groups.map((group) => (
-                  <CatalogGroup key={group.id} group={group} />
+                  <CatalogGroup key={group.id} group={group} settings={settings} />
                 ))}
               </div>
             </div>
@@ -237,7 +237,7 @@ function groupCategories(categories: PartyCategoryDto[]): Group[] {
   ];
 }
 
-function CatalogGroup({ group }: { group: Group }) {
+function CatalogGroup({ group, settings }: { group: Group; settings: SiteSettingsDto | null }) {
   const canDiscuss = group.id === 'catalog_programs' || group.id === 'catalog_offsite';
   return (
     <section
@@ -261,14 +261,49 @@ function CatalogGroup({ group }: { group: Group }) {
       ) : null}
       <div className="mt-4 space-y-8">
         {group.categories.map((category) => (
-          <Category key={category.id} category={category} canDiscuss={canDiscuss} />
+          <Category
+            key={category.id}
+            category={category}
+            settings={settings}
+            canDiscuss={canDiscuss}
+          />
         ))}
       </div>
     </section>
   );
 }
 
-function Category({ category, canDiscuss }: { category: PartyCategoryDto; canDiscuss: boolean }) {
+type PhotoKey = Extract<keyof SiteSettingsDto, `${string}PhotoUrl`>;
+const photoDescriptions: Partial<Record<PhotoKey, string>> = {
+  hallPhotoUrl: 'Зал для детского праздника',
+  playroomPhotoUrl: 'Игровая зона центра',
+  animationPhotoUrl: 'Праздник с аниматорами',
+  bubblePhotoUrl: 'Шоу мыльных пузырей',
+  paperPhotoUrl: 'Бумажное шоу',
+  discoPhotoUrl: 'Детская дискотека',
+  tablePhotoUrl: 'Сервировка праздничного стола',
+  balloonsPhotoUrl: 'Оформление зала шарами',
+};
+const photoSlots: Record<string, PhotoKey[]> = {
+  [rentalSlug]: ['hallPhotoUrl', 'playroomPhotoUrl'],
+  animatory: ['animationPhotoUrl'],
+  'shou-programmy': ['bubblePhotoUrl', 'paperPhotoUrl'],
+  diskoteki: ['discoPhotoUrl'],
+  'oformlenie-prazdnika': ['tablePhotoUrl', 'balloonsPhotoUrl'],
+};
+
+function Category({
+  category,
+  settings,
+  canDiscuss,
+}: {
+  settings: SiteSettingsDto | null;
+  category: PartyCategoryDto;
+  canDiscuss: boolean;
+}) {
+  const photos = (photoSlots[category.slug] ?? []).flatMap((key) =>
+    settings?.[key] ? [{ key, url: settings[key] }] : [],
+  );
   const cards = (category.items ?? []).map((item) => ({
     id: item.id,
     ageLabel: item.ageLabel,
@@ -277,10 +312,37 @@ function Category({ category, canDiscuss }: { category: PartyCategoryDto; canDis
 
   return (
     <section id={category.slug} tabIndex={-1} className="scroll-mt-28">
-      <h3 className="text-xl font-black sm:text-2xl">{category.title}</h3>
-      {category.description ? (
-        <p className="mt-2 max-w-3xl leading-7">{category.description}</p>
-      ) : null}
+      <div
+        className={
+          photos.length
+            ? 'flex flex-col gap-5 md:flex-row md:items-center md:justify-between'
+            : undefined
+        }
+      >
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xl font-black sm:text-2xl">{category.title}</h3>
+          {category.description ? (
+            <p className="mt-2 max-w-3xl leading-7">{category.description}</p>
+          ) : null}
+        </div>
+        {photos.length > 0 && (
+          <div className={photos.length === 2 ? 'grid grid-cols-2 gap-3 md:w-1/2' : 'md:w-1/3'}>
+            {photos.map(({ key, url }) => (
+              <CenterPhoto
+                key={key}
+                src={url}
+                alt={photoDescriptions[key]}
+                sizes={
+                  photos.length === 2
+                    ? '(min-width:768px) 25vw, 48vw'
+                    : '(min-width:768px) 33vw, 95vw'
+                }
+                className="aspect-[4/3] rounded-3xl shadow-soft"
+              />
+            ))}
+          </div>
+        )}
+      </div>
       {category.slug === thematicSlug ? (
         <PartyAgeFilter cards={cards} />
       ) : (

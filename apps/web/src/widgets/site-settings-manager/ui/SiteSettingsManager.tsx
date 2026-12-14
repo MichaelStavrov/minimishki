@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
-import type { SiteSettingsDto } from '@minimishki/shared';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
@@ -10,47 +9,72 @@ import {
   type SiteSettingsValues,
 } from '@/entities/site-settings';
 
-import { Button, Input } from '@/shared/ui';
+import { uploadImage } from '@/shared/api';
+import { Button, Input, ImageUploadField } from '@/shared/ui';
 
-const blank: SiteSettingsValues = {
-  phone: null,
-  email: null,
-  address: null,
-  workingHours: null,
-  vkUrl: null,
-  telegramUrl: null,
-  whatsappUrl: null,
-  legalName: null,
-  inn: null,
-  privacyPolicyUrl: null,
-  cookiePolicyUrl: null,
-};
+const photoLabels = {
+  homePhotoUrl: 'Главная страница',
+  administratorPhotoUrl: 'Портрет администратора',
+  hallPhotoUrl: 'Аренда — зал',
+  playroomPhotoUrl: 'Аренда — игровая зона',
+  animationPhotoUrl: 'Аниматоры',
+  bubblePhotoUrl: 'Шоу мыльных пузырей',
+  paperPhotoUrl: 'Бумажное шоу',
+  discoPhotoUrl: 'Дискотека',
+  tablePhotoUrl: 'Сервировка',
+  balloonsPhotoUrl: 'Оформление шарами',
+} as const;
+type PhotoKey = keyof typeof photoLabels;
+
+const photoKeys = Object.keys(photoLabels) as PhotoKey[];
 
 export function SiteSettingsManager() {
   const client = useQueryClient();
   const settings = useQuery({ queryKey: ['site-settings'], queryFn: getSiteSettings });
-  const [editedValues, setEditedValues] = useState<SiteSettingsValues | null>(null);
+  const [changes, setChanges] = useState<Partial<SiteSettingsValues>>({});
+  const uploaded = useRef(new WeakMap<File, string>());
+  const [files, setFiles] = useState<Partial<Record<PhotoKey, File | null>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
-  const values = editedValues ?? (settings.data ? toValues(settings.data) : blank);
+  const dirty = Object.keys(changes).length > 0 || Object.values(files).some(Boolean);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   function change(key: keyof SiteSettingsValues, value: string) {
-    setEditedValues((current) => ({ ...(current ?? values), [key]: value }));
+    setChanges((current) => ({ ...current, [key]: value }));
     setSavedAt(null);
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || !dirty) return;
     setError('');
     setSaving(true);
 
     try {
-      const saved = await updateSiteSettings(values);
-      setEditedValues(toValues(saved));
+      const payload = { ...changes };
+      for (const key of photoKeys) {
+        const file = files[key];
+        if (!file) continue;
+        const url = uploaded.current.get(file) ?? (await uploadImage(file)).url;
+        uploaded.current.set(file, url);
+        payload[key] = url;
+      }
+      const saved = await updateSiteSettings(payload);
+      await client.cancelQueries({ queryKey: ['site-settings'] });
+      client.setQueryData(['site-settings'], saved);
+      setFiles({});
+      setChanges({});
       setSavedAt(saved.updatedAt);
-      await client.invalidateQueries({ queryKey: ['site-settings'] });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось сохранить настройки сайта.');
     } finally {
@@ -59,8 +83,9 @@ export function SiteSettingsManager() {
   }
 
   if (settings.isLoading) return <p>Загружаем настройки сайта…</p>;
-  if (settings.isError) return <Message>Не удалось загрузить настройки сайта.</Message>;
+  if (!settings.data) return <Message>Не удалось загрузить настройки сайта.</Message>;
 
+  const values = { ...settings.data, ...changes };
   return (
     <section>
       <header className="border-b border-cream-200 pb-8">
@@ -75,120 +100,150 @@ export function SiteSettingsManager() {
       </header>
 
       <form className="mt-7 grid gap-6" onSubmit={(event) => void save(event)}>
-        <SettingsGroup title="Контакты" description="Каналы связи и адрес детского центра.">
-          <Field label="Телефон">
-            <Input
-              value={values.phone ?? ''}
-              maxLength={100}
-              onChange={(event) => change('phone', event.target.value)}
-            />
-          </Field>
-          <Field label="Email">
-            <Input
-              type="email"
-              value={values.email ?? ''}
-              maxLength={254}
-              onChange={(event) => change('email', event.target.value)}
-            />
-          </Field>
-          <Field label="Адрес">
-            <textarea
-              className={textareaClassName}
-              value={values.address ?? ''}
-              maxLength={500}
-              rows={3}
-              onChange={(event) => change('address', event.target.value)}
-            />
-          </Field>
-          <Field label="Режим работы">
-            <textarea
-              className={textareaClassName}
-              value={values.workingHours ?? ''}
-              maxLength={500}
-              rows={3}
-              onChange={(event) => change('workingHours', event.target.value)}
-            />
-          </Field>
-        </SettingsGroup>
+        <fieldset disabled={saving} className="grid min-w-0 gap-6">
+          <SettingsGroup
+            title="Фотографии центра"
+            description="Загрузите фото для нужного раздела. Чтобы убрать снимок, очистите поле и сохраните настройки."
+          >
+            <Field label="Имя администратора">
+              <Input
+                name="administratorName"
+                autoComplete="off"
+                maxLength={100}
+                value={values.administratorName ?? ''}
+                onChange={(event) => change('administratorName', event.target.value)}
+              />
+            </Field>
+            {photoKeys.map((key) => (
+              <ImageUploadField
+                key={key}
+                localOnly
+                selectedFile={files[key] ?? null}
+                label={photoLabels[key]}
+                placeholder="/uploads/photo.webp"
+                value={values[key] ?? ''}
+                onChange={(value) => change(key, value)}
+                onFileChange={(file) => {
+                  setSavedAt(null);
+                  setFiles((current) => ({ ...current, [key]: file }));
+                }}
+              />
+            ))}
+          </SettingsGroup>
+          <SettingsGroup title="Контакты" description="Каналы связи и адрес детского центра.">
+            <Field label="Телефон">
+              <Input
+                value={values.phone ?? ''}
+                maxLength={100}
+                onChange={(event) => change('phone', event.target.value)}
+              />
+            </Field>
+            <Field label="Email">
+              <Input
+                type="email"
+                value={values.email ?? ''}
+                maxLength={254}
+                onChange={(event) => change('email', event.target.value)}
+              />
+            </Field>
+            <Field label="Адрес">
+              <textarea
+                className={textareaClassName}
+                value={values.address ?? ''}
+                maxLength={500}
+                rows={3}
+                onChange={(event) => change('address', event.target.value)}
+              />
+            </Field>
+            <Field label="Режим работы">
+              <textarea
+                className={textareaClassName}
+                value={values.workingHours ?? ''}
+                maxLength={500}
+                rows={3}
+                onChange={(event) => change('workingHours', event.target.value)}
+              />
+            </Field>
+          </SettingsGroup>
 
-        <SettingsGroup
-          title="Социальные сети и мессенджеры"
-          description="Указывайте полные ссылки, начиная с https://."
-        >
-          <Field label="ВКонтакте">
-            <Input
-              type="url"
-              value={values.vkUrl ?? ''}
-              maxLength={2000}
-              placeholder="https://vk.com/..."
-              onChange={(event) => change('vkUrl', event.target.value)}
-            />
-          </Field>
-          <Field label="Telegram">
-            <Input
-              type="url"
-              value={values.telegramUrl ?? ''}
-              maxLength={2000}
-              placeholder="https://t.me/..."
-              onChange={(event) => change('telegramUrl', event.target.value)}
-            />
-          </Field>
-          <Field label="WhatsApp">
-            <Input
-              type="url"
-              value={values.whatsappUrl ?? ''}
-              maxLength={2000}
-              placeholder="https://wa.me/..."
-              onChange={(event) => change('whatsappUrl', event.target.value)}
-            />
-          </Field>
-        </SettingsGroup>
+          <SettingsGroup
+            title="Социальные сети и мессенджеры"
+            description="Указывайте полные ссылки, начиная с https://."
+          >
+            <Field label="ВКонтакте">
+              <Input
+                type="url"
+                value={values.vkUrl ?? ''}
+                maxLength={2000}
+                placeholder="https://vk.com/..."
+                onChange={(event) => change('vkUrl', event.target.value)}
+              />
+            </Field>
+            <Field label="Telegram">
+              <Input
+                type="url"
+                value={values.telegramUrl ?? ''}
+                maxLength={2000}
+                placeholder="https://t.me/..."
+                onChange={(event) => change('telegramUrl', event.target.value)}
+              />
+            </Field>
+            <Field label="WhatsApp">
+              <Input
+                type="url"
+                value={values.whatsappUrl ?? ''}
+                maxLength={2000}
+                placeholder="https://wa.me/..."
+                onChange={(event) => change('whatsappUrl', event.target.value)}
+              />
+            </Field>
+          </SettingsGroup>
 
-        <SettingsGroup
-          title="Реквизиты и юридические ссылки"
-          description="Документы хранятся вне сайта, поэтому укажите их полные внешние URL."
-        >
-          <Field label="Наименование ИП">
-            <Input
-              value={values.legalName ?? ''}
-              maxLength={300}
-              onChange={(event) => change('legalName', event.target.value)}
-            />
-          </Field>
-          <Field label="ИНН">
-            <Input
-              value={values.inn ?? ''}
-              maxLength={20}
-              inputMode="numeric"
-              onChange={(event) => change('inn', event.target.value)}
-            />
-          </Field>
-          <Field label="Ссылка на политику обработки данных">
-            <Input
-              type="url"
-              value={values.privacyPolicyUrl ?? ''}
-              maxLength={2000}
-              placeholder="https://..."
-              onChange={(event) => change('privacyPolicyUrl', event.target.value)}
-            />
-          </Field>
-          <Field label="Ссылка на cookie-политику">
-            <Input
-              type="url"
-              value={values.cookiePolicyUrl ?? ''}
-              maxLength={2000}
-              placeholder="https://..."
-              onChange={(event) => change('cookiePolicyUrl', event.target.value)}
-            />
-          </Field>
-        </SettingsGroup>
-
+          <SettingsGroup
+            title="Реквизиты и юридические ссылки"
+            description="Документы хранятся вне сайта, поэтому укажите их полные внешние URL."
+          >
+            <Field label="Наименование ИП">
+              <Input
+                value={values.legalName ?? ''}
+                maxLength={300}
+                onChange={(event) => change('legalName', event.target.value)}
+              />
+            </Field>
+            <Field label="ИНН">
+              <Input
+                value={values.inn ?? ''}
+                maxLength={20}
+                inputMode="numeric"
+                onChange={(event) => change('inn', event.target.value)}
+              />
+            </Field>
+            <Field label="Ссылка на политику обработки данных">
+              <Input
+                type="url"
+                value={values.privacyPolicyUrl ?? ''}
+                maxLength={2000}
+                placeholder="https://..."
+                onChange={(event) => change('privacyPolicyUrl', event.target.value)}
+              />
+            </Field>
+            <Field label="Ссылка на cookie-политику">
+              <Input
+                type="url"
+                value={values.cookiePolicyUrl ?? ''}
+                maxLength={2000}
+                placeholder="https://..."
+                onChange={(event) => change('cookiePolicyUrl', event.target.value)}
+              />
+            </Field>
+          </SettingsGroup>
+        </fieldset>
         {error ? <Message>{error}</Message> : null}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-cream-200 pt-6">
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {savedAt ? `Сохранено ${formatDate(savedAt)}.` : 'Изменения сохраняются одной кнопкой.'}
           </p>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || !dirty}>
             {saving ? 'Сохраняем…' : 'Сохранить настройки'}
           </Button>
         </div>
@@ -229,13 +284,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Message({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-xl bg-danger-100 p-4 text-sm font-bold text-danger-600">{children}</p>
+    <p role="alert" className="rounded-xl bg-danger-100 p-4 text-sm font-bold text-danger-600">
+      {children}
+    </p>
   );
-}
-
-function toValues(settings: SiteSettingsDto): SiteSettingsValues {
-  const { updatedAt: _updatedAt, ...values } = settings;
-  return values;
 }
 
 function formatDate(value: string): string {

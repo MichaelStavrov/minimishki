@@ -7,25 +7,27 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import type { JwtPayload } from '../../auth/auth.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
+import { EventLeadDto, PublicLeadPipe } from './dto/event-lead.dto';
 import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadManagerCommentDto } from './dto/update-lead-manager-comment.dto';
 import { UpdateLeadStatusDto } from './dto/update-lead-status.dto';
+import { EventLeadsService } from './event-leads.service';
 import { LeadsService } from './leads.service';
 
 /** Маршруты /api/leads */
 @Controller('leads')
 export class LeadsController {
-  constructor(private readonly leads: LeadsService) {}
+  constructor(
+    private readonly leads: LeadsService,
+    private readonly events: EventLeadsService,
+  ) {}
 
-  /**
-   * Публичная форма сайта.
-   *
-   * Статус отсутствует в CreateLeadDto и всегда назначается сервисом как NEW.
-   */
   @Public()
   @Post()
-  create(@Body() dto: CreateLeadDto): Promise<LeadDto> {
-    return this.leads.create(dto);
+  create(
+    @Body(PublicLeadPipe) dto: CreateLeadDto | EventLeadDto,
+  ): Promise<LeadDto | { id: string }> {
+    return dto instanceof EventLeadDto ? this.events.create(dto) : this.leads.create(dto);
   }
 
   /** Список заявок с пагинацией, поиском и административными фильтрами */
@@ -35,7 +37,7 @@ export class LeadsController {
     return this.leads.findAll(query);
   }
 
-  /** Неизменяемая история смены статуса; видна только сотрудникам центра. */
+  /** Неизменяемая история смены статуса видна только сотрудникам центра. */
   @Roles(ROLE.ADMIN, ROLE.MANAGER)
   @Get(':id/status-history')
   findStatusHistory(@Param('id') id: string) {

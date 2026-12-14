@@ -11,9 +11,10 @@ import type {
 import { LeadForm } from '@/features/submit-lead';
 
 import { getServiceBySlug } from '@/entities/service/index.server';
+import { TeacherPortrait } from '@/entities/teacher/index.server';
 
 import { ApiError } from '@/shared/api/index.server';
-import { Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
+import { CenterPhoto, Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
 
 type ServiceDetailPageProps = {
   slug: string;
@@ -56,12 +57,12 @@ export async function ServiceDetailPage({ slug }: ServiceDetailPageProps) {
             ← Все направления
           </Link>
 
-          <div className="mt-10 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+          <div className="mt-10 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
             <div>
               <p className="text-sm font-black tracking-[0.14em] text-honey-400 uppercase">
                 {formatAge(service)}
               </p>
-              <h1 className="mt-4 max-w-3xl text-5xl font-black tracking-[-0.055em] sm:text-6xl lg:text-7xl">
+              <h1 className="mt-4 max-w-3xl text-5xl font-black wrap-anywhere tracking-[-0.055em] sm:text-6xl lg:text-7xl">
                 {service.title}
               </h1>
               {service.summary !== null ? (
@@ -72,6 +73,13 @@ export async function ServiceDetailPage({ slug }: ServiceDetailPageProps) {
             </div>
 
             <div className="rounded-[2rem] border border-cream-50/20 bg-teal-600/80 p-6 backdrop-blur-sm sm:p-8">
+              {service.coverUrl && (
+                <CenterPhoto
+                  src={service.coverUrl}
+                  sizes="(min-width:1024px) 36vw, 90vw"
+                  className="mb-5 aspect-[4/3] rounded-2xl"
+                />
+              )}
               <p className="text-sm font-black tracking-[0.14em] text-honey-400 uppercase">
                 Первый шаг
               </p>
@@ -200,12 +208,11 @@ export async function ServiceDetailPage({ slug }: ServiceDetailPageProps) {
               {teachers.map((teacher) => (
                 <Card key={teacher.id} className="border-0 bg-cream-50">
                   <CardHeader className="flex-row items-center gap-4">
-                    <div
-                      aria-hidden="true"
-                      className="flex size-14 shrink-0 items-center justify-center rounded-[1.25rem] bg-teal-700 text-lg font-black text-cream-50"
-                    >
-                      {getInitials(teacher.fullName)}
-                    </div>
+                    <TeacherPortrait
+                      teacher={teacher}
+                      sizes="56px"
+                      className="size-14 rounded-[1.25rem] text-lg"
+                    />
                     <div>
                       <h3 className="text-xl font-black tracking-tight text-teal-700">
                         {teacher.fullName}
@@ -419,12 +426,4 @@ function formatDate(value: string): string {
     month: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${value}T00:00:00.000Z`));
-}
-
-function getInitials(fullName: string): string {
-  return fullName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('');
 }

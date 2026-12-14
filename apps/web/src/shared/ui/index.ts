@@ -1,3 +1,5 @@
+export { ContentImage } from './content-image';
+export { CenterPhoto } from './center-photo';
 export { Button, buttonVariants } from './button';
 export { BrandMark } from './brand-mark';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';

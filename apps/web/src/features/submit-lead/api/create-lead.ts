@@ -13,18 +13,25 @@ export type CreateLeadPayload = {
   consent: true;
 };
 
-export async function createLead(payload: CreateLeadPayload): Promise<LeadDto> {
-  const lead = await apiRequest<LeadDto>('/leads', {
+type EventLeadPayload = {
+  postId: string;
+  eventStartsAt: string;
+  requestId: string;
+  ticketCount: number;
+  phone: string;
+  consent: true;
+};
+
+export function createLead(payload: CreateLeadPayload): Promise<LeadDto>;
+export function createLead(payload: EventLeadPayload): Promise<{ id: string }>;
+export async function createLead(payload: CreateLeadPayload | EventLeadPayload) {
+  const lead = await apiRequest<LeadDto | { id: string }>('/leads', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-
-  if (lead === undefined) {
-    throw new Error('API вернул пустой ответ вместо созданной заявки');
+  if (!lead || typeof lead.id !== 'string' || !lead.id.trim()) {
+    throw new Error('API не подтвердил сохранение заявки');
   }
-
   return lead;
 }

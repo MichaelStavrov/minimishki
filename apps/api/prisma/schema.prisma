@@ -100,19 +100,30 @@ model User {
 
 /// Единственная изменяемая конфигурация публичного сайта.
 model SiteSettings {
-  id               Int      @id
-  phone            String?
-  email            String?
-  address          String?
-  workingHours     String?
-  vkUrl            String?
-  telegramUrl      String?
-  whatsappUrl      String?
-  legalName        String?
-  inn              String?
-  privacyPolicyUrl String?
-  cookiePolicyUrl  String?
-  updatedAt        DateTime @updatedAt
+  administratorName     String?
+  homePhotoUrl          String?
+  administratorPhotoUrl String?
+  hallPhotoUrl          String?
+  playroomPhotoUrl      String?
+  animationPhotoUrl     String?
+  bubblePhotoUrl        String?
+  paperPhotoUrl         String?
+  discoPhotoUrl         String?
+  tablePhotoUrl         String?
+  balloonsPhotoUrl      String?
+  id                    Int      @id
+  phone                 String?
+  email                 String?
+  address               String?
+  workingHours          String?
+  vkUrl                 String?
+  telegramUrl           String?
+  whatsappUrl           String?
+  legalName             String?
+  inn                   String?
+  privacyPolicyUrl      String?
+  cookiePolicyUrl       String?
+  updatedAt             DateTime @updatedAt
 }
 
 // ============================================================

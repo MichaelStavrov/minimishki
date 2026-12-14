@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ServiceDto } from '@minimishki/shared';
 
-import { Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
+import { CenterPhoto, Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
 
 type ServiceCardProps = {
   service: ServiceDto;
@@ -10,23 +10,36 @@ type ServiceCardProps = {
 export function ServiceCard({ service }: ServiceCardProps) {
   return (
     <Card className="group relative flex min-h-full flex-col overflow-hidden border-0 bg-cream-50 shadow-soft transition-transform duration-300 hover:-translate-y-1 hover:shadow-lifted">
-      <div className="relative min-h-36 overflow-hidden bg-teal-700 p-6 text-cream-50">
-        <div
-          aria-hidden="true"
-          className="absolute -top-12 -right-8 size-36 rounded-full bg-honey-400"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -bottom-16 -left-5 size-32 rounded-[42%] bg-coral-400"
-        />
+      {service.coverUrl ? (
+        <div className="relative aspect-[4/3] bg-teal-700">
+          <CenterPhoto
+            className="aspect-[4/3]"
+            src={service.coverUrl}
+            sizes="(min-width:768px) 33vw, 100vw"
+          />
+          <p className="absolute bottom-4 left-4 rounded-xl bg-cream-50 px-3 py-2 text-sm font-bold text-teal-700">
+            {formatAge(service)}
+          </p>
+        </div>
+      ) : (
+        <div className="relative min-h-36 overflow-hidden bg-teal-700 p-6 text-cream-50">
+          <div
+            aria-hidden="true"
+            className="absolute -top-12 -right-8 size-36 rounded-full bg-honey-400"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-16 -left-5 size-32 rounded-[42%] bg-coral-400"
+          />
 
-        <p className="relative text-xs font-black tracking-[0.14em] text-honey-400 uppercase">
-          {formatAge(service)}
-        </p>
-        <p className="relative mt-5 text-4xl font-black tracking-[-0.07em]">
-          {getMonogram(service.title)}
-        </p>
-      </div>
+          <p className="relative text-xs font-black tracking-[0.14em] text-honey-400 uppercase">
+            {formatAge(service)}
+          </p>
+          <p className="relative mt-5 text-4xl font-black tracking-[-0.07em]">
+            {getMonogram(service.title)}
+          </p>
+        </div>
+      )}
 
       <CardHeader>
         <h2 className="text-2xl font-black tracking-tight text-teal-700">{service.title}</h2>

@@ -1,8 +1,7 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import type { PostDto } from '@minimishki/shared';
 
-import { Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
+import { ContentImage, Button, Card, CardContent, CardFooter, CardHeader } from '@/shared/ui';
 
 type PostCardProps = { post: PostDto };
 
@@ -32,13 +31,13 @@ export function PostCard({ post }: PostCardProps) {
 
 function Cover({ url }: { url: string }) {
   return (
-    <div className="relative aspect-[16/10] overflow-hidden bg-teal-700">
-      <Image
+    <div className="relative aspect-[16/10] overflow-hidden bg-cream-100">
+      <ContentImage
         src={url}
         alt=""
         fill
-        sizes="(min-width: 1280px) 370px, (min-width: 640px) 45vw, 100vw"
-        className="object-cover transition-transform duration-500 group-hover:scale-105"
+        sizes="(min-width: 1280px) 405px, (min-width: 768px) 50vw, 100vw"
+        className="object-contain"
       />
     </div>
   );

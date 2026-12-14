@@ -66,4 +66,9 @@ export default tseslint.config(
       globals: { ...globals.node },
     },
   },
+  {
+    // Тесты Node.js в формате CommonJS загружают собранные модули через require.
+    files: ['test/**/*.cjs'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Скомпилированный JS содержит экранированные копии классов с URL. */
+@source not "../../../.next";
 
 @theme {
   --color-cream-50: #fff8f0;

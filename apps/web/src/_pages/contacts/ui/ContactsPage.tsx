@@ -3,7 +3,7 @@ import type { SiteSettingsDto } from '@minimishki/shared';
 import { getLines, getPhoneHref, getSocialLinks } from '@/entities/site-settings';
 
 import { contacts } from '@/shared/config/contacts';
-import { Button, Card, CardContent, CardHeader } from '@/shared/ui';
+import { CenterPhoto, Button, Card, CardContent, CardHeader } from '@/shared/ui';
 
 export function ContactsPage({ settings }: { settings: SiteSettingsDto | null }) {
   const addressLines = getLines(settings?.address ?? null);
@@ -99,6 +99,21 @@ export function ContactsPage({ settings }: { settings: SiteSettingsDto | null })
                 ))}
               </div>
 
+              {(settings?.administratorName || settings?.administratorPhotoUrl) && (
+                <div className="mt-6 flex items-center gap-4">
+                  {settings.administratorPhotoUrl && (
+                    <CenterPhoto
+                      src={settings.administratorPhotoUrl}
+                      sizes="88px"
+                      className="size-22 shrink-0 rounded-3xl"
+                    />
+                  )}
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="text-sm font-bold text-teal-700">Администратор</p>
+                    <p className="text-xl font-black text-teal-700">{settings.administratorName}</p>
+                  </div>
+                </div>
+              )}
               {settings?.phone && phoneHref ? (
                 <a
                   href={phoneHref}

@@ -1,10 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { SiteSettingsDto } from '@minimishki/shared';
 
 import { serialize } from '../../common/serialize';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UPLOADS_DIRECTORY } from '../uploads/uploads.constants';
 import { UpdateSiteSettingsDto } from './dto/update-site-settings.dto';
 
 const SITE_SETTINGS_ID = 1;
@@ -12,6 +15,17 @@ const SITE_SETTINGS_ID = 1;
 type SiteSettingsValues = Partial<
   Pick<
     Prisma.SiteSettingsUncheckedCreateInput,
+    | 'administratorName'
+    | 'homePhotoUrl'
+    | 'administratorPhotoUrl'
+    | 'hallPhotoUrl'
+    | 'playroomPhotoUrl'
+    | 'animationPhotoUrl'
+    | 'bubblePhotoUrl'
+    | 'paperPhotoUrl'
+    | 'discoPhotoUrl'
+    | 'tablePhotoUrl'
+    | 'balloonsPhotoUrl'
     | 'phone'
     | 'email'
     | 'address'
@@ -27,6 +41,17 @@ type SiteSettingsValues = Partial<
 >;
 
 const SITE_SETTINGS_SELECT = {
+  administratorName: true,
+  homePhotoUrl: true,
+  administratorPhotoUrl: true,
+  hallPhotoUrl: true,
+  playroomPhotoUrl: true,
+  animationPhotoUrl: true,
+  bubblePhotoUrl: true,
+  paperPhotoUrl: true,
+  discoPhotoUrl: true,
+  tablePhotoUrl: true,
+  balloonsPhotoUrl: true,
   phone: true,
   email: true,
   address: true,
@@ -59,6 +84,13 @@ export class SiteSettingsService {
 
   async update(dto: UpdateSiteSettingsDto): Promise<SiteSettingsDto> {
     const data = normalize(dto);
+    for (const [key, value] of Object.entries(data)) {
+      if (!key.endsWith('PhotoUrl') || !value) continue;
+      const path = join(UPLOADS_DIRECTORY, value.slice('/uploads/'.length));
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile() || !info.size)
+        throw new BadRequestException('Файл фотографии не найден. Загрузите его ещё раз.');
+    }
     const settings = await this.prisma.siteSettings.upsert({
       where: { id: SITE_SETTINGS_ID },
       create: { id: SITE_SETTINGS_ID, ...data },
@@ -73,6 +105,17 @@ export class SiteSettingsService {
 /** Пустая строка из формы означает отсутствие значения, а не полезные данные. */
 function normalize(dto: UpdateSiteSettingsDto): SiteSettingsValues {
   return {
+    administratorName: normalizeValue(dto.administratorName),
+    homePhotoUrl: normalizeValue(dto.homePhotoUrl),
+    administratorPhotoUrl: normalizeValue(dto.administratorPhotoUrl),
+    hallPhotoUrl: normalizeValue(dto.hallPhotoUrl),
+    playroomPhotoUrl: normalizeValue(dto.playroomPhotoUrl),
+    animationPhotoUrl: normalizeValue(dto.animationPhotoUrl),
+    bubblePhotoUrl: normalizeValue(dto.bubblePhotoUrl),
+    paperPhotoUrl: normalizeValue(dto.paperPhotoUrl),
+    discoPhotoUrl: normalizeValue(dto.discoPhotoUrl),
+    tablePhotoUrl: normalizeValue(dto.tablePhotoUrl),
+    balloonsPhotoUrl: normalizeValue(dto.balloonsPhotoUrl),
     phone: normalizeValue(dto.phone),
     email: normalizeValue(dto.email),
     address: normalizeValue(dto.address),
