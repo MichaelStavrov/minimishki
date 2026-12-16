@@ -13,6 +13,11 @@ import {
 
 /** Тело публичного POST /api/leads */
 export class CreateLeadDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  website?: string;
+
   /** Имя родителя или другого контактного лица */
   @IsString()
   @MaxLength(200, { message: 'имя не может быть длиннее 200 символов' })

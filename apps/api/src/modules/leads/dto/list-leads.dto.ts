@@ -21,7 +21,7 @@ export class ListLeadsDto extends PaginationQueryDto {
   @MaxLength(200, { message: 'search не может быть длиннее 200 символов' })
   search?: string;
 
-  /** Если параметр отсутствует, список содержит заявки во всех статусах */
+  /** Без фильтра показываем все заявки, кроме спама. */
   @IsOptional()
   @IsIn(Object.values(LEAD_STATUS), {
     message: 'недопустимый статус заявки',

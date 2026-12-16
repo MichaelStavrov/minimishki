@@ -13,6 +13,8 @@ import { Button, Input, Select } from '@/shared/ui';
 
 import { createLead } from '../api/create-lead';
 
+import { useLeadProtection } from './useLeadProtection';
+
 const leadFormSchema = z.object({
   name: z.string().trim().min(1, 'Введите ваше имя.').max(200, 'Имя слишком длинное.'),
   phone: z.string().regex(/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/, 'Введите номер полностью.'),
@@ -55,6 +57,7 @@ const defaultValues: LeadFormValues = {
 };
 
 export function LeadForm({ services, party }: LeadFormProps) {
+  const protection = useLeadProtection();
   const [success, setSuccess] = useState<{ selection: PartySelection | undefined } | null>(null);
   const isParty = party !== undefined;
   const selection = party?.selection;
@@ -93,16 +96,19 @@ export function LeadForm({ services, party }: LeadFormProps) {
     setSuccess(null);
 
     try {
-      await createLead({
-        name: values.name,
-        phone: values.phone,
-        email: values.email.trim(),
-        childName: toNullableText(values.childName),
-        childAge: values.childAge === '' ? null : Number(values.childAge),
-        comment: toNullableText(isParty ? getPartyComment(values, program) : values.comment),
-        serviceId: toNullableText(values.serviceId),
-        consent: true,
-      });
+      await createLead(
+        {
+          name: values.name,
+          phone: values.phone,
+          email: values.email.trim(),
+          childName: toNullableText(values.childName),
+          childAge: values.childAge === '' ? null : Number(values.childAge),
+          comment: toNullableText(isParty ? getPartyComment(values, program) : values.comment),
+          serviceId: toNullableText(values.serviceId),
+          consent: true,
+        },
+        protection.take(),
+      );
       if (isParty) reset();
       setSuccess({ selection });
     } catch (error: unknown) {
@@ -144,7 +150,13 @@ export function LeadForm({ services, party }: LeadFormProps) {
   }
 
   return (
-    <form className="grid gap-5" noValidate onSubmit={handleFormSubmit}>
+    <form
+      className="grid gap-5"
+      noValidate
+      onSubmit={handleFormSubmit}
+      onFocusCapture={protection.prepare}
+    >
+      {protection.field}
       {party && program ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-teal-50 px-4 py-2">
           <p className="min-w-0 text-sm wrap-anywhere text-teal-700">

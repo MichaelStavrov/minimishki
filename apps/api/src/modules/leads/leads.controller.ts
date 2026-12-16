@@ -1,6 +1,17 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Ip,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
-import { ROLE, type AdminLeadDto, type LeadDto, type Paginated } from '@minimishki/shared';
+import { ROLE, type AdminLeadDto, type Paginated } from '@minimishki/shared';
 
 import { Public } from '../../auth/decorators/public.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -12,6 +23,7 @@ import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadManagerCommentDto } from './dto/update-lead-manager-comment.dto';
 import { UpdateLeadStatusDto } from './dto/update-lead-status.dto';
 import { EventLeadsService } from './event-leads.service';
+import { LeadProtection, LeadGuard, isSpam, type LeadRequest } from './lead-protection';
 import { LeadsService } from './leads.service';
 
 /** Маршруты /api/leads */
@@ -20,14 +32,28 @@ export class LeadsController {
   constructor(
     private readonly leads: LeadsService,
     private readonly events: EventLeadsService,
+    private readonly protection: LeadProtection,
   ) {}
 
   @Public()
+  @Post('token')
+  issue(@Ip() ip: string) {
+    return this.protection.issue(ip);
+  }
+
+  @Public()
   @Post()
-  create(
+  @UseGuards(LeadGuard)
+  async create(
     @Body(PublicLeadPipe) dto: CreateLeadDto | EventLeadDto,
-  ): Promise<LeadDto | { id: string }> {
-    return dto instanceof EventLeadDto ? this.events.create(dto) : this.leads.create(dto);
+    @Req() request: LeadRequest,
+  ): Promise<{ id: string }> {
+    const spam = isSpam(dto, request.quickSubmission);
+    const { id } =
+      dto instanceof EventLeadDto
+        ? await this.events.create(dto, spam)
+        : await this.leads.create(dto, spam);
+    return { id };
   }
 
   /** Список заявок с пагинацией, поиском и административными фильтрами */

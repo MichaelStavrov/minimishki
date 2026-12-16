@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +12,8 @@ import { isPhoneEvent, LEAD_STATUS, POLICY_VERSION } from '@minimishki/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { EventLeadDto } from './dto/event-lead.dto';
+import { phoneKeyOf } from './lead-phone';
+import { rejectLeadLimit } from './lead-limit';
 
 type EventPost = Pick<
   Post,
@@ -41,9 +41,11 @@ export class EventLeadsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async create(dto: EventLeadDto): Promise<{ id: string }> {
-    const phone = dto.phone.replace(/^7(?=\d{10}$)/, '+7');
-    const phones = /^\+7\d{10}$/.test(phone) ? [phone, phone.slice(1)] : [phone];
+  async create(dto: EventLeadDto, spam: boolean): Promise<{ id: string }> {
+    const digits = phoneKeyOf(dto.phone);
+    const phone = /^7\d{10}$/.test(digits) || dto.phone.startsWith('+') ? '+' + digits : digits;
+    const phones = [digits, '+' + digits];
+    if (/^79\d{9}$/.test(digits)) phones.push(digits.slice(1));
     const start = Date.parse(dto.eventStartsAt);
     if (!Number.isFinite(start)) throw new BadRequestException('Укажите время события');
     const count = dto.ticketCount ?? 1;
@@ -95,15 +97,13 @@ export class EventLeadsService {
         where: {
           id: { startsWith: 'event\\_' },
           phone: { in: phones },
+          status: spam ? LEAD_STATUS.SPAM : { not: LEAD_STATUS.SPAM },
           comment: { endsWith: marker.replace(/[\\%_]/g, '\\$&') },
           createdAt: { gte: new Date(Date.now() - registrationWindowMs) },
         },
       });
       if (recent >= registrationLimit) {
-        throw new HttpException(
-          'На этот номер уже оформлены три заявки на событие за последний час.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+        rejectLeadLimit('На этот номер уже оформлены три заявки на событие за последний час.');
       }
 
       const when =
@@ -123,13 +123,13 @@ export class EventLeadsService {
           name: `Запись на «${post.title}»`,
           phone,
           comment,
-          status: LEAD_STATUS.NEW,
+          status: spam ? LEAD_STATUS.SPAM : LEAD_STATUS.NEW,
           consentedAt: new Date(),
           consentVersion: POLICY_VERSION,
         },
         select: { id: true },
       });
-      await this.notifications.enqueueLeadCreated(tx, lead.id);
+      if (!spam) await this.notifications.enqueueLeadCreated(tx, lead.id);
       return lead;
     });
   }

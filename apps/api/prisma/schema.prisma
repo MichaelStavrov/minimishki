@@ -23,6 +23,7 @@ enum LeadStatus {
   IN_PROGRESS // менеджер связался
   CONFIRMED // запись подтверждена
   REJECTED // отказ
+  SPAM // на проверке у сотрудников
 }
 
 /// Канал доставки служебного уведомления.
@@ -339,6 +340,7 @@ model GalleryItem {
 
 /// Заявка с публичной формы сайта
 model Lead {
+  phoneKey       String?
   id             String     @id @default(cuid())
   name           String
   phone          String
@@ -361,6 +363,7 @@ model Lead {
   statusChanges LeadStatusChange[]
   notificationJobs NotificationJob[]
 
+  @@index([phoneKey, createdAt])
   @@index([status, createdAt])
   @@index([serviceId])
 }

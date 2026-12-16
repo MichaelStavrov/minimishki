@@ -15,6 +15,8 @@ async function bootstrap(): Promise<void> {
 
   // Все маршруты живут под /api: GET /health превращается в GET /api/health.
   app.setGlobalPrefix('api');
+  // В production наружу опубликован только Caddy, непосредственно перед API.
+  if (config.get('app.isProduction', { infer: true })) app.set('trust proxy', 1);
 
   // Имена файлов генерируются сервером, поэтому их можно долго кэшировать без риска устаревшей версии.
   mkdirSync(UPLOADS_DIRECTORY, { recursive: true });
