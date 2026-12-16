@@ -168,12 +168,27 @@ test('Запись через общую страницу новости', { tim
   const headers = {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Lead-Token',
   };
+  let issued = 0;
+  let expired = false;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
+    if (url.origin === apiOrigin && url.pathname === '/api/leads/token') {
+      return route.fulfill({ status: 201, headers, json: { token: 'fixture-token-' + ++issued } });
+    }
     if (url.origin === apiOrigin && url.pathname === '/api/leads') {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      assert.equal(route.request().headers()['x-lead-token'], 'fixture-token-' + issued);
+      if (!expired) {
+        expired = true;
+        return route.fulfill({
+          status: 403,
+          headers,
+          json: { statusCode: 403, error: 'Forbidden', message: 'Форма устарела' },
+        });
+      }
+      assert.ok(issued > 1);
       requests.push(route.request().postDataJSON());
       const first = requests.length === 1;
       if (first) await delay(200);
@@ -310,6 +325,7 @@ test('Запись через общую страницу новости', { tim
     'postId',
     'requestId',
     'ticketCount',
+    'website',
   ]);
   assert.equal(requests[0].postId, base.id);
   assert.equal(requests[0].eventStartsAt, base.eventStartsAt);

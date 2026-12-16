@@ -143,7 +143,7 @@ export function LeadsQueue() {
             value={filters.status}
             onChange={(event) => updateStatusFilter(event.target.value as LeadStatus | '')}
           >
-            <option value="">Все статусы</option>
+            <option value="">Все, кроме спама</option>
             {leadStatusOptions.map((status) => (
               <option key={status} value={status}>
                 {leadStatusLabels[status]}

@@ -20,7 +20,7 @@ import {
 
 import { CreateLeadDto } from './create-lead.dto';
 
-export class EventLeadDto extends PickType(CreateLeadDto, ['consent'] as const) {
+export class EventLeadDto extends PickType(CreateLeadDto, ['consent', 'website'] as const) {
   /** У квитанции и часового лимита должен быть один и тот же ключ телефона. */
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;

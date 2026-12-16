@@ -11,7 +11,6 @@ import {
   LEAD_STATUS,
   POLICY_VERSION,
   type AdminLeadDto,
-  type LeadDto,
   type LeadStatusChangeDto,
   type Paginated,
 } from '@minimishki/shared';
@@ -23,15 +22,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { JwtPayload } from '../../auth/auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
+import { phoneKeyOf } from './lead-phone';
+import { rejectLeadLimit } from './lead-limit';
 import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadManagerCommentDto } from './dto/update-lead-manager-comment.dto';
 import { UpdateLeadStatusDto } from './dto/update-lead-status.dto';
-import {
-  LEAD_ADMIN_SELECT,
-  LEAD_DETAIL_SELECT,
-  LEAD_SELECT,
-  LEAD_STATUS_CHANGE_SELECT,
-} from './leads.select';
+import { LEAD_ADMIN_SELECT, LEAD_DETAIL_SELECT, LEAD_STATUS_CHANGE_SELECT } from './leads.select';
 
 const LEAD_ERROR_MESSAGES = {
   unique: 'Не удалось сохранить заявку из-за конфликта данных',
@@ -62,18 +58,17 @@ export class LeadsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /**
-   * Публичная форма не управляет статусом заявки.
-   * Каждое новое обращение явно сохраняется как NEW.
-   */
-  async create(dto: CreateLeadDto): Promise<LeadDto> {
+  /** Статус определяет сервер. Публично возвращаем только квитанцию. */
+  async create(dto: CreateLeadDto, spam: boolean): Promise<{ id: string }> {
     const serviceId =
       dto.serviceId === null || dto.serviceId === undefined ? null : dto.serviceId.trim();
 
     const consentedAt = new Date();
+    const phoneKey = phoneKeyOf(dto.phone);
 
     try {
       const data: Prisma.LeadCreateInput = {
+        phoneKey,
         name: dto.name.trim(),
         phone: dto.phone.trim(),
         email: dto.email.trim().toLowerCase(),
@@ -82,7 +77,7 @@ export class LeadsService {
         comment: normalizeNullableText(dto.comment),
         consentedAt,
         consentVersion: POLICY_VERSION,
-        status: LEAD_STATUS.NEW,
+        status: spam ? LEAD_STATUS.SPAM : LEAD_STATUS.NEW,
         service:
           serviceId === null
             ? undefined
@@ -92,20 +87,58 @@ export class LeadsService {
       };
 
       const lead = await this.prisma.$transaction(async (transaction) => {
+        // Запросы одного номера ждут завершения предыдущей транзакции.
+        await transaction.$queryRaw(
+          Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${phoneKey}, 0))`,
+        );
+        const recent = await transaction.lead.findMany({
+          where: {
+            phoneKey,
+            // Ловушка не должна исчерпать квоту реального владельца номера.
+            status: spam ? LEAD_STATUS.SPAM : { not: LEAD_STATUS.SPAM },
+            createdAt: { gte: new Date(Date.now() - 3_600_000) },
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            childName: true,
+            childAge: true,
+            comment: true,
+            serviceId: true,
+            createdAt: true,
+          },
+        });
+        const duplicate = recent.find(
+          (row) =>
+            row.createdAt.getTime() > Date.now() - 300_000 &&
+            row.name === data.name &&
+            row.email === data.email &&
+            row.childName === data.childName &&
+            row.childAge === data.childAge &&
+            row.comment === data.comment &&
+            row.serviceId === serviceId,
+        );
+        if (duplicate) return { id: duplicate.id };
+        if (recent.length >= 3) {
+          rejectLeadLimit('На этот номер уже отправлены три заявки за час. Попробуйте позже.');
+        }
         if (serviceId !== null) {
           await this.ensurePublicServiceExists(transaction, serviceId);
         }
 
         const createdLead = await transaction.lead.create({
           data,
-          select: LEAD_SELECT,
+          select: { id: true },
         });
 
-        await this.notifications.enqueueLeadCreated(
-          transaction,
-          createdLead.id,
-          dto.email.trim().toLowerCase(),
-        );
+        if (!spam) {
+          await this.notifications.enqueueLeadCreated(
+            transaction,
+            createdLead.id,
+            dto.email.trim().toLowerCase(),
+          );
+        }
 
         return createdLead;
       });
@@ -139,7 +172,7 @@ export class LeadsService {
         : undefined;
 
     const where: Prisma.LeadWhereInput = {
-      ...(status === undefined ? {} : { status }),
+      status: status ?? { not: LEAD_STATUS.SPAM },
       ...(serviceId === undefined ? {} : { serviceId }),
       ...(createdAt === undefined ? {} : { createdAt }),
       ...(search === undefined

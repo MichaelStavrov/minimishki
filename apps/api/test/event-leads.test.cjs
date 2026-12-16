@@ -36,6 +36,7 @@ function fixture() {
   const tx = {
     notificationJob: { createMany: async ({ data }) => jobs.push(...data) },
     async $queryRaw(query) {
+      if (query.sql.includes('pg_advisory_xact_lock')) return [];
       if (query.sql.includes('FROM "Service"'))
         return query.values[0] === 'lesson' ? [{ id: 'lesson' }] : [];
       assert.match(query.sql, /"isPublished" = true/);
@@ -49,6 +50,14 @@ function fixture() {
         : [];
     },
     lead: {
+      async findMany({ where }) {
+        return [...rows.values()].filter(
+          (row) =>
+            row.phoneKey === where.phoneKey &&
+            row.createdAt >= where.createdAt.gte &&
+            (where.status === 'SPAM' ? row.status === 'SPAM' : row.status !== where.status.not),
+        );
+      },
       async findFirst({ where, select }) {
         const id = where.id.in.find((key) => rows.has(key));
         return id ? tx.lead.findUnique({ where: { id }, select }) : null;
@@ -64,6 +73,7 @@ function fixture() {
         return [...rows.values()].filter(
           (row) =>
             row.id.startsWith('event_') &&
+            (where.status === 'SPAM' ? row.status === 'SPAM' : row.status !== where.status.not) &&
             where.phone.in.includes(row.phone) &&
             row.comment?.endsWith(where.comment.endsWith) &&
             row.createdAt >= where.createdAt.gte,
@@ -96,7 +106,8 @@ function fixture() {
     jobs,
     controller,
     tx,
-    submit: async (input) => controller.create(await pipe.transform(input)),
+    submit: async (input, quickSubmission = false) =>
+      controller.create(await pipe.transform(input), { quickSubmission }),
   };
 }
 
@@ -155,6 +166,26 @@ test('Лимит учитывает новые заявки за скользя�
   oldest.createdAt = new Date(Date.now() - 61 * 60000);
   await submitNew();
   assert.equal(f.rows.size, 4);
+});
+
+test('Спам не расходует квоту владельца телефона, включая запись на мероприятие', async () => {
+  const f = fixture();
+  const ordinary = {
+    name: 'Тест',
+    email: 'qa@example.invalid',
+    consent: true,
+    phone: '+79990000001',
+  };
+  const event = { ...f.body, phone: '9990000001' };
+  for (let i = 0; i < 3; i++) {
+    await f.submit({ ...ordinary, website: 'trap', comment: String(i) });
+    await f.submit({ ...event, website: 'trap', requestId: randomUUID() });
+  }
+  assert.equal(f.jobs.length, 0);
+  await f.submit(ordinary);
+  const saved = await f.submit(event);
+  assert.deepEqual(await f.submit({ ...event, phone: ordinary.phone }), saved);
+  assert.equal(f.jobs.length, 4);
 });
 
 test('Старая квитанция без плюса сохраняется и учитывается в лимите', async () => {
@@ -226,6 +257,36 @@ test('Невалидные данные, лишние поля и недосту
   assert.equal(f.jobs.length, 0);
 });
 
+test('Быстрое заполнение разрешено, повтор не создаёт уведомлений, лимит учитывает формат номера', async () => {
+  const f = fixture();
+  const input = { name: 'Тест', email: 'test@example.invalid', phone: f.body.phone, consent: true };
+  const first = await f.submit(input, true);
+  assert.equal(f.rows.get(first.id).status, 'NEW');
+  assert.deepEqual(await f.submit({ ...input, phone: '80000000001' }), first);
+  assert.equal(f.jobs.length, 3);
+  await f.submit({ ...input, serviceId: 'lesson' });
+  await f.submit({ ...input, comment: 'Другой ребёнок' });
+  await assert.rejects(f.submit({ ...input, comment: 'Четвёртая' }), (e) => e.getStatus() === 429);
+  assert.equal(f.rows.size, 3);
+});
+
+test('Ловушка и сочетание рекламных признаков дают Спам без уведомлений', async () => {
+  const f = fixture();
+  const event = await f.submit({ ...f.body, website: 'example.org' });
+  const ordinary = await f.submit({
+    name: 'Тест',
+    email: 'test@example.invalid',
+    phone: f.body.phone,
+    consent: true,
+    comment: 'Продвижение сайтов https://example.invalid',
+  });
+  for (const receipt of [event, ordinary]) {
+    assert.deepEqual(Object.keys(receipt), ['id']);
+    assert.equal(f.rows.get(receipt.id).status, 'SPAM');
+  }
+  assert.equal(f.jobs.length, 0);
+});
+
 test('Заявка на занятие по-прежнему требует имя и email, связывается с услугой и создаёт уведомления', async () => {
   const f = fixture();
   const lesson = {
@@ -237,7 +298,9 @@ test('Заявка на занятие по-прежнему требует им
   };
   await assert.rejects(f.submit({ ...lesson, email: undefined }), (e) => e.getStatus() === 400);
   await assert.rejects(f.submit({ ...lesson, name: undefined }), (e) => e.getStatus() === 400);
-  const lead = await f.submit(lesson);
+  const receipt = await f.submit(lesson);
+  assert.deepEqual(Object.keys(receipt), ['id']);
+  const lead = f.rows.get(receipt.id);
   assert.equal(lead.name, 'Тест');
   assert.equal(lead.serviceId, 'lesson');
   assert.deepEqual(f.jobs, [

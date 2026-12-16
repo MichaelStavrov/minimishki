@@ -27,10 +27,21 @@ function qaDatabaseUrl() {
   return safe.href;
 }
 
+let attempts = 0;
 async function request(body) {
+  const headers = {};
+  if (body !== undefined) {
+    const challenge = await fetch(new URL('/api/leads/token', process.env.SERVICE_URL), {
+      method: 'POST',
+    });
+    assert.equal(challenge.status, 201);
+    headers['X-Lead-Token'] = (await challenge.json()).token;
+    headers['content-type'] = 'application/json';
+    attempts++;
+  }
   const response = await fetch(new URL('/api/leads', process.env.SERVICE_URL), {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
@@ -140,6 +151,9 @@ async function run() {
     await updatePost({ isPublished: true, eventStartsAt: past });
     assert.equal((await submitNew({ eventStartsAt: past.toISOString() })).status, 409);
     await updatePost({ eventStartsAt: new Date(start.getTime() + day) });
+    // Соблюдаем реальный лимит IP без отключения защиты на тестовом сервере.
+    assert.equal(attempts, 5);
+    await new Promise((resolve) => setTimeout(resolve, 61000));
     assert.equal((await submitNew()).status, 409);
     await updatePost({ eventStartsAt: start });
     assert.equal(await prisma.lead.count(), 1);
@@ -154,6 +168,7 @@ async function run() {
     const third = receipt(race.find((result) => result.status === 201));
     assert.equal(new Set([id, second, third]).size, 3);
     assert.equal(receipt(await request(body)), id);
+    await new Promise((resolve) => setTimeout(resolve, 61000));
     assert.equal((await submitNew()).status, 429);
     assert.equal(await prisma.lead.count({ where: { phone } }), 3);
     assert.equal(await prisma.lead.count(), 3);
@@ -166,11 +181,21 @@ async function run() {
     receipt(await submitNew({ postId: other.id }));
     assert.equal(await prisma.lead.count(), 5);
     assert.equal(await prisma.notificationJob.count(), 5);
+    stage = 'два одновременных обращения на занятие с разным оформлением номера';
+    const lesson = { name: 'Тест', email: 'qa@example.invalid', consent: true, phone };
+    const answers = await Promise.all([
+      request(lesson),
+      request({ ...lesson, phone: alternatePhone }),
+    ]);
+    for (const answer of answers) assert.equal(answer.status, 201);
+    assert.deepEqual(JSON.parse(answers[0].text), JSON.parse(answers[1].text));
+    assert.equal(await prisma.lead.count(), 6);
+    assert.equal(await prisma.notificationJob.count(), 8);
     assert.equal(
       await prisma.notificationJob.count({
         where: { channel: 'MAX', kind: 'LEAD_CREATED_STAFF' },
       }),
-      5,
+      6,
     );
   } finally {
     await prisma.$disconnect();

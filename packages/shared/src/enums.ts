@@ -30,6 +30,7 @@ export const LEAD_STATUS = {
   CONFIRMED: 'CONFIRMED',
   /** Отказ */
   REJECTED: 'REJECTED',
+  SPAM: 'SPAM',
 } as const;
 
 export type LeadStatus = (typeof LEAD_STATUS)[keyof typeof LEAD_STATUS];

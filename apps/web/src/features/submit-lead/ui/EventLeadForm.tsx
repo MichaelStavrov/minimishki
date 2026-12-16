@@ -8,6 +8,8 @@ import { Button, Input } from '@/shared/ui';
 
 import { createLead } from '../api/create-lead';
 
+import { useLeadProtection } from './useLeadProtection';
+
 type Props = {
   postId: string;
   title: string;
@@ -23,6 +25,7 @@ const callbackNotice = 'Администратор позвонит и подт�
 
 export function EventLeadForm({ postId, title, startsAt, when, phoneHref, children }: Props) {
   const [open, setOpen] = useState(false);
+  const protection = useLeadProtection();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -53,14 +56,17 @@ export function EventLeadForm({ postId, title, startsAt, when, phoneHref, childr
     setError('');
     try {
       requestId.current ??= crypto.randomUUID();
-      await createLead({
-        postId,
-        eventStartsAt: startsAt,
-        requestId: requestId.current,
-        phone,
-        ticketCount,
-        consent: true,
-      });
+      await createLead(
+        {
+          postId,
+          eventStartsAt: startsAt,
+          requestId: requestId.current,
+          phone,
+          ticketCount,
+          consent: true,
+        },
+        protection.take(),
+      );
       setOpen(true);
       setSaved(true);
     } catch (cause) {
@@ -114,12 +120,14 @@ export function EventLeadForm({ postId, title, startsAt, when, phoneHref, childr
           </div>
         ) : (
           <form
+            onFocusCapture={protection.prepare}
             aria-label="Заявка на событие"
             onSubmit={(event) => {
               void submit(event);
             }}
             aria-busy={busy}
           >
+            {protection.field}
             <h2 className="text-xl font-black wrap-break-word">{title}</h2>
             <p className="mt-1">
               <time dateTime={startsAt}>{when}</time> (МСК)
