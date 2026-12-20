@@ -11,8 +11,8 @@ export class NotificationsService {
   ): Promise<void> {
     const data: Prisma.NotificationJobCreateManyInput[] = [
       {
-        // Отдельный ID различает новый формат и уже поставленные задания без телефона.
-        id: leadId.startsWith('event_') ? leadId : undefined,
+        // Совпадение ID отмечает задания с контактами. Старые задания сохраняют прежний текст.
+        id: leadId,
         leadId,
         channel: NotificationChannel.MAX,
         kind: NotificationKind.LEAD_CREATED_STAFF,

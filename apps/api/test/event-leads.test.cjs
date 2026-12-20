@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
 require('reflect-metadata');
 const { POLICY_VERSION } = require('@minimishki/shared');
+const { Module, ValidationPipe } = require('@nestjs/common');
+const { NestFactory } = require('@nestjs/core');
+const { PrismaService } = require('../dist/prisma/prisma.service');
+const { LeadGuard, LeadProtection } = require('../dist/modules/leads/lead-protection');
 const { PublicLeadPipe } = require('../dist/modules/leads/dto/event-lead.dto');
 const { LeadsController } = require('../dist/modules/leads/leads.controller');
 const { LeadsService } = require('../dist/modules/leads/leads.service');
@@ -106,6 +110,7 @@ function fixture() {
     jobs,
     controller,
     tx,
+    prisma,
     submit: async (input, quickSubmission = false) =>
       controller.create(await pipe.transform(input), { quickSubmission }),
   };
@@ -298,13 +303,17 @@ test('Заявка на занятие по-прежнему требует им
   };
   await assert.rejects(f.submit({ ...lesson, email: undefined }), (e) => e.getStatus() === 400);
   await assert.rejects(f.submit({ ...lesson, name: undefined }), (e) => e.getStatus() === 400);
+  for (const fields of [{ name: '  \t ' }, { phone: '' }]) {
+    await assert.rejects(f.submit({ ...lesson, ...fields }), (e) => e.getStatus() === 400);
+  }
+  assert.equal(f.jobs.length, 0);
   const receipt = await f.submit(lesson);
   assert.deepEqual(Object.keys(receipt), ['id']);
   const lead = f.rows.get(receipt.id);
   assert.equal(lead.name, 'Тест');
   assert.equal(lead.serviceId, 'lesson');
   assert.deepEqual(f.jobs, [
-    { id: undefined, leadId: lead.id, channel: 'MAX', kind: 'LEAD_CREATED_STAFF' },
+    { id: lead.id, leadId: lead.id, channel: 'MAX', kind: 'LEAD_CREATED_STAFF' },
     { leadId: lead.id, channel: 'EMAIL', kind: 'LEAD_CREATED_STAFF' },
     {
       leadId: lead.id,
@@ -315,7 +324,47 @@ test('Заявка на занятие по-прежнему требует им
   ]);
 });
 
-test('MAX получает название и телефон только для новых записей на событие', async (t) => {
+test('Форма через HTTP ставит задание с контактами, старые задания сохраняют прежний текст MAX', async (t) => {
+  const f = fixture();
+  class TestModule {}
+  Module({
+    controllers: [LeadsController],
+    providers: [
+      LeadsService,
+      EventLeadsService,
+      NotificationsService,
+      PublicLeadPipe,
+      LeadGuard,
+      LeadProtection,
+      { provide: PrismaService, useValue: f.prisma },
+    ],
+  })(TestModule);
+  const app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
+  t.after(() => app.close());
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  await app.listen(0, '127.0.0.1');
+  const url = (await app.getUrl()) + '/api/leads';
+  const { token } = await (await fetch(url + '/token', { method: 'POST' })).json();
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Lead-Token': token },
+    body: JSON.stringify({
+      name: ' Тест\r\n& <пример> "А" ',
+      phone: f.body.phone,
+      email: 'test@example.invalid',
+      childName: 'Ребёнок',
+      comment: 'Для администратора',
+      consent: true,
+      website: '',
+    }),
+  });
+  assert.equal(response.status, 201);
+  const ordinary = await response.json();
+  assert.deepEqual(Object.keys(ordinary), ['id']);
+  f.post.title = 'Ёлочка «Лес»\r\n& <сказка> "зима"';
+  const event = await f.submit(f.body);
+
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url, options });
@@ -328,28 +377,24 @@ test('MAX получает название и телефон только дл�
         'notifications.maxBotToken': 'test-token',
       })[name],
   };
-  const f = fixture();
-  f.post.title = 'Ёлочка «Лес»\r\n& <сказка> "зима"';
-  const event = await f.submit(f.body);
-  const ordinary = await f.submit({
-    name: 'Тест',
-    phone: f.body.phone,
-    email: 'test@example.invalid',
-    consent: true,
-  });
   const processor = new NotificationsProcessor({}, config);
-  for (const job of f.jobs.filter((item) => item.channel === 'MAX')) {
-    await processor.send({ ...job, lead: f.rows.get(job.leadId) });
+  const jobs = f.jobs.filter((item) => item.channel === 'MAX');
+  for (const job of jobs) {
+    const lead = f.rows.get(job.leadId);
+    await processor.send({ ...job, lead });
+    await processor.send({ ...job, id: 'legacy-job', lead });
   }
-  await processor.send({ ...f.jobs[0], id: 'legacy-job', lead: f.rows.get(event.id) });
   assert.deepEqual(
     requests.map(({ options }) => JSON.parse(options.body)),
     [
       {
-        text: `Мероприятие: Ёлочка «Лес» & <сказка> "зима"\nТелефон для связи: +70000000001\nID заявки: ${event.id}`,
+        text: `Новая заявка с сайта\nИмя: Тест & <пример> "А"\nТелефон для связи: ${f.body.phone}\nID заявки: ${ordinary.id}`,
       },
       {
         text: `Новая заявка с сайта\nID заявки: ${ordinary.id}\nПодробности в разделе заявок админки.`,
+      },
+      {
+        text: `Мероприятие: Ёлочка «Лес» & <сказка> "зима"\nТелефон для связи: +70000000001\nID заявки: ${event.id}`,
       },
       {
         text: `Новая запись на событие\nID заявки: ${event.id}\nПодробности в разделе заявок админки.`,
@@ -360,4 +405,45 @@ test('MAX получает название и телефон только дл�
     assert.equal(url.href, 'https://platform-api2.max.ru/messages?chat_id=test-chat');
     assert.equal(options.method, 'POST');
   }
+});
+
+test('После ошибки MAX обработчик повторяет тот же текст и отмечает доставку', async (t) => {
+  const f = fixture();
+  const { id } = await f.submit({
+    name: 'Тестовый клиент',
+    email: 'qa@example.invalid',
+    phone: f.body.phone,
+    consent: true,
+  });
+  const job = { ...f.jobs[0], lead: f.rows.get(id), attempts: 1 };
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    bodies.push(options.body);
+    return new Response(null, { status: bodies.length === 1 ? 503 : 200 });
+  });
+  const transitions = [];
+  const processor = new NotificationsProcessor(
+    {
+      notificationJob: {
+        findUnique: async () => job,
+        updateMany: async ({ where, data }) => {
+          assert.equal(where.id, id);
+          assert.equal(where.status, 'PROCESSING');
+          transitions.push(data);
+          return { count: 1 };
+        },
+      },
+    },
+    { get: () => 'test-only' },
+  );
+  t.mock.method(processor.logger, 'error', () => {});
+  await processor.processJob({ id, lockedAt: new Date() });
+  assert.equal(transitions[0].status, 'PENDING');
+  assert.match(transitions[0].lastError, /503/);
+  assert.ok(transitions[0].nextAttemptAt > new Date());
+  job.attempts++;
+  await processor.processJob({ id, lockedAt: new Date() });
+  assert.equal(transitions[1].status, 'SENT');
+  assert.deepEqual(bodies, [bodies[0], bodies[0]]);
+  assert.match(JSON.parse(bodies[0]).text, /Имя: Тестовый клиент/);
 });
