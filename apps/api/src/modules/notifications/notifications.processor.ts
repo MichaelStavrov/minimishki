@@ -296,6 +296,16 @@ export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
 
 function createMaxStaffMessage(job: NotificationJobWithLead): string {
   const isEvent = job.leadId.startsWith('event_');
+  if (!isEvent && job.id === job.leadId) {
+    // MAX получает обычный текст. Пользовательское имя занимает ровно одну строку.
+    const name = job.lead.name.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
+    return [
+      'Новая заявка с сайта',
+      `Имя: ${name || 'не указано'}`,
+      `Телефон для связи: ${job.lead.phone.trim() || 'не указан'}`,
+      `ID заявки: ${job.leadId}`,
+    ].join('\n');
+  }
   if (isEvent && job.id === job.leadId) {
     const title = job.lead.name
       .replace(/^Запись на «([\s\S]*)»$/u, '$1')
